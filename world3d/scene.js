@@ -776,6 +776,9 @@
       this.projectiles = [];
       this.bursts = [];
       this.spellFeed = [];
+      this.skySwords = [];
+      this.fingers = [];
+      this.slashes = [];
       this.battleClock = 0;
       this.cameraMode = 'auto'; // auto | focus | orbit
       this.orbitAngle = 0;
@@ -899,7 +902,7 @@
       ch.homeX = ch.x;
       ch.homeRange = 160;
 
-      // FIX: bật combat + chia team xen kẽ để có đối thủ
+      // Enable combat + alternate teams
       ch.combatEnabled = true;
       ch.team = this.characters.length % 2;
 
@@ -953,13 +956,13 @@
       this.lastTime = now;
       this.time += dt;
 
-      // FIX: chạy battle simulation TRƯỚC khi update nhân vật
+      // Battle simulation runs first
       if (this.battleEnabled) this._updateBattle(dt);
 
       for (let i = 0; i < this.characters.length; i++){
         const ch = this.characters[i];
         if (ch.update) ch.update(dt, this.time);
-        // Nhân vật combat đã tự clamp trong _updateCombatMotion, không wrap
+        // Combat characters clamp themselves; skip wrap
         if (!ch.combatEnabled){
           if (ch.x < -80) ch.x = this.worldWidth + 80;
           if (ch.x > this.worldWidth + 80) ch.x = -80;
@@ -1005,151 +1008,493 @@
       this.raf = requestAnimationFrame(() => this._loop());
     }
 
-
+    /* ================================================== */
+    /*  BATTLE SYSTEM (Xian Ni)                           */
+    /* ================================================== */
     _updateBattle(dt){
       this.battleClock += dt;
       const fighters = this.characters.filter(c => c.hp > 0);
+
       for (const ch of fighters){
+        // Find nearest enemy
         let target = null, best = Infinity;
         for (const other of fighters){
           if (other === ch || other.team === ch.team) continue;
-          const d = Math.abs(other.x-ch.x);
-          if (d < best){ best=d; target=other; }
+          const d = Math.abs(other.x - ch.x);
+          if (d < best){ best = d; target = other; }
         }
         ch.combatTarget = target;
         if (!target) continue;
-        if (ch.attackCooldown <= 0 && best < 390){
-          const spells = [
-            {name:'THIÊN LÔI · CỬU TRỌNG', color:'#65dfff', damage:19, speed:520, kind:'bolt'},
-            {name:'HỒNG LIÊN · PHẦN THIÊN', color:'#ff668c', damage:23, speed:390, kind:'orb'},
-            {name:'HẮC NGUYỆT · PHÁ GIỚI', color:'#b58aff', damage:17, speed:610, kind:'blade'},
-            {name:'LONG MẠCH · CHẤN ẤN', color:'#ffd36a', damage:27, speed:330, kind:'seal'}
-          ];
-          const spell = spells[Math.floor(Math.random()*spells.length)];
-          ch.attackCooldown = 0.85 + Math.random()*1.15;
+
+        // --- Dodge incoming projectile ---
+        if (ch.dodgeCooldown <= 0){
+          for (const p of this.projectiles){
+            if (p.target === ch && Math.abs(p.x - ch.x) < 180){
+              const dodgeDir = p.vx > 0 ? -1 : 1;
+              ch.vx += dodgeDir * 320;
+              ch.dodgeCooldown = 1.5;
+              if (Math.random() < 0.3 && !ch.isFlying){
+                ch.targetYOffset = 100;
+                ch.isFlying = true;
+                ch.flyTimer = 0;
+              }
+              break;
+            }
+          }
+        }
+
+        // --- Dodge sky sword ---
+        if (ch.dodgeCooldown <= 0){
+          for (const sw of this.skySwords){
+            if (!sw.landed && Math.abs(sw.x - ch.x) < sw.radius * 0.8){
+              ch.vx += (Math.random() < 0.5 ? 1 : -1) * 340;
+              ch.dodgeCooldown = 1.2;
+              break;
+            }
+          }
+        }
+
+        // --- Dodge finger ---
+        if (ch.dodgeCooldown <= 0){
+          for (const f of this.fingers){
+            if (!f.landed && Math.abs(f.x - ch.x) < f.radius * 0.8){
+              ch.vx += (Math.random() < 0.5 ? 1 : -1) * 340;
+              ch.dodgeCooldown = 1.2;
+              break;
+            }
+          }
+        }
+
+        // --- Attack selection by distance ---
+        if (ch.attackCooldown <= 0 && best < 450){
           ch.castPose = 1;
-          ch.lastSpell = spell.name;
-          this.projectiles.push({
-            x:ch.x+ch.dir*24, y:ch.groundY-43*ch.height,
-            vx:ch.dir*spell.speed, target, owner:ch,
-            color:spell.color, damage:spell.damage, name:spell.name,
-            kind:spell.kind, life:1.5, phase:Math.random()*6
-          });
-          this._announceSpell(ch, spell.name, spell.color);
+
+          if (best < 130){
+            // CLOSE: sword slash
+            ch.attackCooldown = 0.9 + Math.random() * 0.4;
+            ch.lastSpell = 'KIẾM QUANG TRẢM';
+            const slashX = ch.x + ch.dir * 55;
+            const slashY = ch.groundY - ch.yOffset - 50 * ch.height;
+            this.slashes.push({
+              x: slashX, y: slashY, dir: ch.dir,
+              color: '#b9f2ff', life: 0.42, maxLife: 0.42
+            });
+            if (Math.abs(target.x - ch.x) < 140 && target.hp > 0){
+              target.hp -= 26;
+              this._makeBurst(target.x, target.groundY - target.yOffset - 30, '#b9f2ff', 1.4);
+              if (target.hp <= 0){
+                target.hp = 0; target.state = 'down';
+                target.respawnTimer = 2 + Math.random() * 1.5;
+                this._announceSpell(ch, 'LINH HỒN TAN BIẾN', '#fff');
+              }
+            }
+            this._announceSpell(ch, 'KIẾM QUANG TRẢM', '#b9f2ff');
+
+          } else if (best < 300){
+            // MEDIUM: sword wave
+            ch.attackCooldown = 1.5 + Math.random() * 0.5;
+            ch.lastSpell = 'THIÊN NGHỊCH KIẾM KHÍ';
+            this.projectiles.push({
+              x: ch.x + ch.dir * 24, y: ch.groundY - ch.yOffset - 43 * ch.height,
+              vx: ch.dir * 520, target, owner: ch,
+              color: '#9cf6ff', damage: 22, name: 'THIÊN NGHỊCH KIẾM KHÍ',
+              kind: 'wave', life: 1.5, phase: Math.random() * 6
+            });
+            this._announceSpell(ch, 'THIÊN NGHỊCH KIẾM KHÍ', '#9cf6ff');
+
+          } else {
+            // LONG: sky sword / finger / bolt
+            const r = Math.random();
+            if (r < 0.35){
+              ch.attackCooldown = 3.2 + Math.random() * 0.8;
+              ch.lastSpell = 'ĐẠI KIẾM · THIÊN GIÁNG';
+              this.skySwords.push({
+                x: target.x, y: -140, targetY: target.groundY - 25,
+                fallSpeed: 900, color: '#ffe066', damage: 42,
+                radius: 170, owner: ch, life: 3.5, landed: false
+              });
+              this._announceSpell(ch, 'ĐẠI KIẾM · THIÊN GIÁNG', '#ffe066');
+
+            } else if (r < 0.65){
+              ch.attackCooldown = 3.8 + Math.random() * 1.0;
+              ch.lastSpell = 'LUÂN HỒI CHỈ';
+              this.fingers.push({
+                x: target.x, y: -160, targetY: target.groundY - 30,
+                fallSpeed: 750, color: '#fff8dc', damage: 38,
+                radius: 140, owner: ch, life: 4.0, landed: false
+              });
+              this._announceSpell(ch, 'LUÂN HỒI CHỈ', '#fff8dc');
+
+            } else {
+              ch.attackCooldown = 1.4 + Math.random() * 0.4;
+              ch.lastSpell = 'THIÊN LÔI · CỬU TRỌNG';
+              this.projectiles.push({
+                x: ch.x + ch.dir * 24, y: ch.groundY - ch.yOffset - 43 * ch.height,
+                vx: ch.dir * 550, target, owner: ch,
+                color: '#65dfff', damage: 20, name: 'THIÊN LÔI · CỬU TRỌNG',
+                kind: 'bolt', life: 1.5, phase: Math.random() * 6
+              });
+              this._announceSpell(ch, 'THIÊN LÔI · CỬU TRỌNG', '#65dfff');
+            }
+          }
         }
       }
-      for (let i=this.projectiles.length-1;i>=0;i--){
-        const p=this.projectiles[i];
-        p.life-=dt; p.x+=p.vx*dt; p.phase+=dt*9;
-        if (p.target && p.target.hp>0 && Math.abs(p.x-p.target.x)<22 && Math.abs(p.y-(p.target.groundY-40*p.target.height))<55){
-          p.target.hp-=p.damage;
-          this._makeBurst(p.target.x,p.target.groundY-38,p.color,1.25);
-          if(p.target.hp<=0){
-            p.target.hp=0;
-            p.target.state='down';
-            p.target.respawnTimer=2.0+Math.random()*1.5;
+
+      // --- Update projectiles ---
+      for (let i = this.projectiles.length - 1; i >= 0; i--){
+        const p = this.projectiles[i];
+        p.life -= dt; p.x += p.vx * dt; p.phase += dt * 9;
+        const targetY = p.target
+          ? p.target.groundY - p.target.yOffset - 40 * p.target.height
+          : 0;
+        const hitRadius = p.kind === 'wave' ? 30 : 22;
+        if (p.target && p.target.hp > 0 &&
+            Math.abs(p.x - p.target.x) < hitRadius &&
+            Math.abs(p.y - targetY) < 80){
+          p.target.hp -= p.damage;
+          this._makeBurst(p.target.x, p.target.groundY - p.target.yOffset - 38, p.color, 1.25);
+          if (p.target.hp <= 0){
+            p.target.hp = 0; p.target.state = 'down';
+            p.target.respawnTimer = 2 + Math.random() * 1.5;
             this._announceSpell(p.owner, 'LINH HỒN TAN BIẾN', '#fff');
           }
-          this.projectiles.splice(i,1);
-        } else if(p.life<=0 || p.x<0 || p.x>this.worldWidth){
-          this.projectiles.splice(i,1);
+          this.projectiles.splice(i, 1);
+        } else if (p.life <= 0 || p.x < 0 || p.x > this.worldWidth){
+          this.projectiles.splice(i, 1);
         }
       }
-      for(const ch of this.characters){
-        if(ch.hp<=0){
-          ch.respawnTimer=(ch.respawnTimer||2)-dt;
-          if(ch.respawnTimer<=0){
-            ch.hp=ch.maxHp; ch.mana=100;
-            ch.x=Math.max(80,Math.min(this.worldWidth-80,ch.x+(Math.random()-.5)*500));
-            ch.respawnFlash=1.4; ch.attackCooldown=.5+Math.random();
-            ch.state='idle';
-            this._makeBurst(ch.x,ch.groundY-30,'#fff1a8',2);
-            this._announceSpell(ch,'TÁI SINH · PHỤC NGUYÊN','#fff1a8');
+
+      // --- Update sky swords ---
+      for (let i = this.skySwords.length - 1; i >= 0; i--){
+        const sw = this.skySwords[i];
+        sw.life -= dt;
+        if (!sw.landed){
+          sw.y += sw.fallSpeed * dt;
+          if (sw.y >= sw.targetY){
+            sw.landed = true;
+            sw.y = sw.targetY;
+            for (const t of this.characters){
+              if (t.team === sw.owner.team || t.hp <= 0) continue;
+              if (Math.abs(t.x - sw.x) < sw.radius && t.yOffset < 80){
+                t.hp -= sw.damage;
+                this._makeBurst(t.x, t.groundY - t.yOffset - 30, sw.color, 1.8);
+                if (t.hp <= 0){
+                  t.hp = 0; t.state = 'down';
+                  t.respawnTimer = 2 + Math.random() * 1.5;
+                  this._announceSpell(sw.owner, 'LINH HỒN TAN BIẾN', '#fff');
+                }
+              }
+            }
+            this._makeBurst(sw.x, sw.targetY, sw.color, 3.5);
+          }
+        }
+        if (sw.life <= 0) this.skySwords.splice(i, 1);
+      }
+
+      // --- Update fingers ---
+      for (let i = this.fingers.length - 1; i >= 0; i--){
+        const f = this.fingers[i];
+        f.life -= dt;
+        if (!f.landed){
+          f.y += f.fallSpeed * dt;
+          if (f.y >= f.targetY){
+            f.landed = true;
+            f.y = f.targetY;
+            for (const t of this.characters){
+              if (t.team === f.owner.team || t.hp <= 0) continue;
+              if (Math.abs(t.x - f.x) < f.radius && t.yOffset < 100){
+                t.hp -= f.damage;
+                this._makeBurst(t.x, t.groundY - t.yOffset - 30, f.color, 1.8);
+                if (t.hp <= 0){
+                  t.hp = 0; t.state = 'down';
+                  t.respawnTimer = 2 + Math.random() * 1.5;
+                  this._announceSpell(f.owner, 'LINH HỒN TAN BIẾN', '#fff');
+                }
+              }
+            }
+            this._makeBurst(f.x, f.targetY, f.color, 4.0);
+          }
+        }
+        if (f.life <= 0) this.fingers.splice(i, 1);
+      }
+
+      // --- Update slashes (visual) ---
+      for (let i = this.slashes.length - 1; i >= 0; i--){
+        this.slashes[i].life -= dt;
+        if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+      }
+
+      // --- Respawn ---
+      for (const ch of this.characters){
+        if (ch.hp <= 0){
+          ch.respawnTimer = (ch.respawnTimer || 2) - dt;
+          if (ch.respawnTimer <= 0){
+            ch.hp = ch.maxHp; ch.mana = 100;
+            ch.x = Math.max(80, Math.min(this.worldWidth - 80, ch.x + (Math.random() - .5) * 500));
+            ch.respawnFlash = 1.4;
+            ch.attackCooldown = .5 + Math.random();
+            ch.state = 'idle';
+            ch.targetYOffset = 0;
+            ch.yOffset = 0;
+            ch.isFlying = false;
+            ch.vx = 0;
+            this._makeBurst(ch.x, ch.groundY - 30, '#fff1a8', 2);
+            this._announceSpell(ch, 'TÁI SINH · PHỤC NGUYÊN', '#fff1a8');
           }
         }
       }
-      for(let i=this.spellFeed.length-1;i>=0;i--){
-        this.spellFeed[i].life-=dt;
-        if(this.spellFeed[i].life<=0)this.spellFeed.splice(i,1);
+
+      // --- Decay feeds/bursts ---
+      for (let i = this.spellFeed.length - 1; i >= 0; i--){
+        this.spellFeed[i].life -= dt;
+        if (this.spellFeed[i].life <= 0) this.spellFeed.splice(i, 1);
       }
-      for(let i=this.bursts.length-1;i>=0;i--){
-        const b=this.bursts[i]; b.life-=dt;
-        if(b.life<=0)this.bursts.splice(i,1);
+      for (let i = this.bursts.length - 1; i >= 0; i--){
+        const b = this.bursts[i];
+        b.life -= dt;
+        if (b.life <= 0) this.bursts.splice(i, 1);
       }
     }
 
-    _announceSpell(ch,name,color){
-      this.spellFeed.unshift({text:`${ch.displayName}: ${name}`,color,life:2.1});
-      if(this.spellFeed.length>5)this.spellFeed.length=5;
+    _announceSpell(ch, name, color){
+      this.spellFeed.unshift({text:`${ch.displayName}: ${name}`, color, life:2.1});
+      if (this.spellFeed.length > 5) this.spellFeed.length = 5;
     }
 
-    _makeBurst(x,y,color,power){
-      this.bursts.push({x,y,color,life:.72,power,phase:Math.random()*6});
+    _makeBurst(x, y, color, power){
+      this.bursts.push({x, y, color, life:.72, power, phase:Math.random()*6});
     }
 
     setCameraMode(mode){
-      if(!['auto','focus','orbit'].includes(mode)) return;
-      this.cameraMode=mode;
-      this.autoPanEnabled=mode==='auto';
-      this.userIdle=99;
+      if (!['auto','focus','orbit'].includes(mode)) return;
+      this.cameraMode = mode;
+      this.autoPanEnabled = mode === 'auto';
+      this.userIdle = 99;
     }
 
-    _drawMagic(ctx,camX){
+    /* ================================================== */
+    /*  MAGIC RENDERING                                    */
+    /* ================================================== */
+    _drawMagic(ctx, camX){
       ctx.save();
-      ctx.translate(-camX,0);
-      for(const p of this.projectiles){
-        ctx.save(); ctx.translate(p.x,p.y);
-        ctx.globalCompositeOperation='lighter';
-        ctx.shadowBlur=18; ctx.shadowColor=p.color;
-        ctx.fillStyle=p.color;
-        ctx.beginPath(); ctx.arc(0,0,p.kind==='seal'?11:7,0,Math.PI*2); ctx.fill();
-        ctx.strokeStyle=p.color; ctx.lineWidth=2;
-        for(let layer=0;layer<3;layer++){
-          const r=13+layer*7;
-          ctx.save(); ctx.rotate(p.phase*(layer%2?-.7:1));
-          ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.stroke();
+      ctx.translate(-camX, 0);
+
+      // --- Wave projectiles (crescent) ---
+      for (const p of this.projectiles){
+        if (p.kind === 'wave'){
+          ctx.save(); ctx.translate(p.x, p.y);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.shadowColor = p.color; ctx.shadowBlur = 25;
+          ctx.strokeStyle = p.color; ctx.lineWidth = 8;
           ctx.beginPath();
-          const sides=layer===1?8:6;
-          for(let k=0;k<=sides;k++){
-            const a=k*Math.PI*2/sides;
-            const xx=Math.cos(a)*r, yy=Math.sin(a)*r;
-            if(k===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);
+          ctx.arc(0, 0, 22, -Math.PI * 0.8, Math.PI * 0.8);
+          ctx.stroke();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 22, -Math.PI * 0.7, Math.PI * 0.7);
+          ctx.stroke();
+          ctx.restore();
+          continue;
+        }
+
+        // Regular projectile
+        ctx.save(); ctx.translate(p.x, p.y);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowBlur = 18; ctx.shadowColor = p.color;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = p.color; ctx.lineWidth = 2;
+        for (let layer = 0; layer < 3; layer++){
+          const r = 13 + layer * 7;
+          ctx.save(); ctx.rotate(p.phase * (layer % 2 ? -.7 : 1));
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath();
+          const sides = layer === 1 ? 8 : 6;
+          for (let k = 0; k <= sides; k++){
+            const a = k * Math.PI * 2 / sides;
+            const xx = Math.cos(a) * r, yy = Math.sin(a) * r;
+            if (k === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
           }
           ctx.stroke();
-          for(let k=0;k<12;k++){
-            const a=k*Math.PI/6;
-            ctx.beginPath();ctx.moveTo(Math.cos(a)*(r-3),Math.sin(a)*(r-3));
-            ctx.lineTo(Math.cos(a)*(r+4),Math.sin(a)*(r+4));ctx.stroke();
-          }
           ctx.restore();
         }
         ctx.restore();
       }
-      for(const b of this.bursts){
-        const t=1-b.life/.72, r=(18+t*75)*b.power;
-        ctx.save();ctx.globalAlpha=Math.max(0,b.life/.72);ctx.globalCompositeOperation='lighter';
-        ctx.strokeStyle=b.color;ctx.lineWidth=3;
-        for(let k=0;k<3;k++){
-          ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.phase+k*2.1+t*4);
-          ctx.beginPath();ctx.arc(0,0,r*(.65+k*.18),0,Math.PI*2);ctx.stroke();
+
+      // --- Bursts ---
+      for (const b of this.bursts){
+        const t = 1 - b.life / .72, r = (18 + t * 75) * b.power;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, b.life / .72);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = b.color; ctx.lineWidth = 3;
+        for (let k = 0; k < 3; k++){
+          ctx.save(); ctx.translate(b.x, b.y);
+          ctx.rotate(b.phase + k * 2.1 + t * 4);
           ctx.beginPath();
-          for(let j=0;j<6;j++){
-            const a=j*Math.PI/3,rr=r*(.65+k*.18);
-            if(!j)ctx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);else ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr);
+          ctx.arc(0, 0, r * (.65 + k * .18), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          for (let j = 0; j < 6; j++){
+            const a = j * Math.PI / 3, rr = r * (.65 + k * .18);
+            if (!j) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
           }
-          ctx.closePath();ctx.stroke();ctx.restore();
+          ctx.closePath(); ctx.stroke();
+          ctx.restore();
         }
         ctx.restore();
       }
+
+      // --- Sky swords (Đại Kiếm Thiên Giáng) ---
+      for (const sw of this.skySwords){
+        ctx.save();
+        ctx.translate(sw.x, sw.y);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowColor = sw.color; ctx.shadowBlur = 40;
+
+        if (!sw.landed){
+          const trailGrad = ctx.createLinearGradient(0, -220, 0, 0);
+          trailGrad.addColorStop(0, 'rgba(255,255,255,0)');
+          trailGrad.addColorStop(1, sw.color);
+          ctx.fillStyle = trailGrad;
+          ctx.fillRect(-9, -220, 18, 220);
+        }
+
+        const bladeLen = 100;
+        ctx.fillStyle = sw.color;
+        ctx.beginPath();
+        ctx.moveTo(0, 30);
+        ctx.lineTo(-12, -10);
+        ctx.lineTo(-8, -bladeLen);
+        ctx.lineTo(8, -bladeLen);
+        ctx.lineTo(12, -10);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 25);
+        ctx.lineTo(0, -bladeLen + 5);
+        ctx.stroke();
+
+        ctx.fillStyle = '#d4af37'; ctx.shadowColor = '#d4af37';
+        ctx.fillRect(-18, -bladeLen - 10, 36, 8);
+        ctx.fillRect(-14, -bladeLen - 20, 28, 12);
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#5a2a1a';
+        ctx.fillRect(-4, -bladeLen - 60, 8, 50);
+
+        if (sw.landed){
+          const t = sw.life / 3.5;
+          ctx.globalAlpha = Math.max(0, t);
+          for (let r = 0; r < 3; r++){
+            const rad = 40 + r * 35 + (1 - t) * 60;
+            ctx.strokeStyle = sw.color; ctx.lineWidth = 3;
+            ctx.shadowBlur = 25;
+            ctx.beginPath(); ctx.arc(0, 30, rad, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // --- Reincarnation finger (Luân Hồi Chỉ) ---
+      for (const f of this.fingers){
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowColor = f.color; ctx.shadowBlur = 50;
+
+        if (!f.landed){
+          const beamGrad = ctx.createLinearGradient(0, -320, 0, 0);
+          beamGrad.addColorStop(0, 'rgba(255,255,255,0)');
+          beamGrad.addColorStop(0.5, 'rgba(255,248,220,0.35)');
+          beamGrad.addColorStop(1, f.color);
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(-26, -320, 52, 320);
+        }
+
+        ctx.fillStyle = f.color;
+        ctx.beginPath();
+        ctx.moveTo(0, 40);
+        ctx.quadraticCurveTo(-15, 0, -15, -40);
+        ctx.lineTo(-22, -100);
+        ctx.lineTo(22, -100);
+        ctx.lineTo(15, -40);
+        ctx.quadraticCurveTo(15, 0, 0, 40);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.ellipse(0, 22, 6, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (f.landed){
+          const t = f.life / 4.0;
+          ctx.globalAlpha = Math.max(0, t);
+          for (let r = 0; r < 5; r++){
+            const rad = 30 + r * 30 + (1 - t) * 80;
+            ctx.strokeStyle = f.color; ctx.lineWidth = 2.5;
+            ctx.shadowBlur = 30;
+            ctx.beginPath(); ctx.arc(0, 40, rad, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // --- Sword slashes (Kiếm Quang Trảm) ---
+      for (const sl of this.slashes){
+        const t = 1 - sl.life / sl.maxLife;
+        const alpha = sl.life / sl.maxLife;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(sl.x, sl.y);
+        ctx.scale(sl.dir, 1);
+        ctx.shadowColor = sl.color; ctx.shadowBlur = 30;
+
+        const arcR = 90 + t * 30;
+        const startA = -Math.PI * 0.85;
+        const endA = Math.PI * 0.15;
+        const curA = startA + (endA - startA) * t;
+
+        const segs = 12;
+        for (let i = 0; i < segs; i++){
+          const sT = i / segs;
+          const eT = (i + 1) / segs;
+          const a0 = startA + (curA - startA) * sT;
+          const a1 = startA + (curA - startA) * eT;
+          const segAlpha = (1 - sT) * alpha;
+          ctx.strokeStyle = `rgba(185, 242, 255, ${segAlpha})`;
+          ctx.lineWidth = (14 - sT * 10) * (0.5 + alpha * 0.5);
+          ctx.beginPath();
+          ctx.arc(0, 0, arcR * (0.85 + sT * 0.25), a0, a1);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+        ctx.lineWidth = 4; ctx.shadowBlur = 25;
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, curA - 0.3, curA + 0.1);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
       ctx.restore();
 
-      // Spell feed HUD
-      for(let i=0;i<this.spellFeed.length;i++){
-        const f=this.spellFeed[i];
-        ctx.save();ctx.globalAlpha=Math.min(1,f.life/.35);
-        ctx.font='bold 12px sans-serif';ctx.textAlign='center';
-        ctx.shadowColor=f.color;ctx.shadowBlur=12;ctx.fillStyle=f.color;
-        ctx.fillText(f.text,this.viewW*.5,this.viewH*.13+i*19);ctx.restore();
+      // --- Spell feed HUD ---
+      for (let i = 0; i < this.spellFeed.length; i++){
+        const f = this.spellFeed[i];
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, f.life / .35);
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = f.color; ctx.shadowBlur = 12;
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.text, this.viewW * .5, this.viewH * .13 + i * 19);
+        ctx.restore();
       }
     }
 
@@ -1175,7 +1520,6 @@
       }
       ctx.restore();
 
-      // FIX: vẽ projectile / burst / spell feed
       if (this.battleEnabled) this._drawMagic(ctx, camX);
 
       const vg = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.4, W/2, H/2, Math.max(W,H)*0.75);
@@ -1250,6 +1594,9 @@
       this.projectiles = [];
       this.bursts = [];
       this.spellFeed = [];
+      this.skySwords = [];
+      this.fingers = [];
+      this.slashes = [];
       this.bgFar = null;
       this.bgMain = null;
       if (this.canvas && this.canvas.parentNode){
