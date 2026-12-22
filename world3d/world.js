@@ -308,4 +308,46 @@
       }
     }
 
-    _drawDrifting
+    _drawDriftingClouds(ctx, camX, W, H){
+      for (const c of this.clouds){
+        const sx = c.x - camX * 0.4;
+        if (sx + c.w < -20 || sx - c.w > W + 20) continue;
+        ctx.fillStyle = 'rgba(210, 200, 185, 0.35)';
+        ctx.beginPath(); ctx.ellipse(sx, c.y, c.w, c.h, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(180, 170, 160, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(sx-c.w*.3,c.y-c.h*.3,c.w*.55,c.h*.65,0,0,Math.PI*2); ctx.fill();
+      }
+    }
+
+    _drawBirds(ctx, camX){
+      for(const b of this.birds){
+        const sx=b.x-camX;
+        if(sx < -30 || sx > this.viewW+30) continue;
+        const flap=Math.sin(this.time*8+b.wingPhase)*4;
+        ctx.strokeStyle='rgba(30,20,15,.55)'; ctx.lineWidth=1.6; ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(sx-8,b.y-flap);
+        ctx.quadraticCurveTo(sx-3,b.y-2,sx,b.y);
+        ctx.quadraticCurveTo(sx+3,b.y-2,sx+8,b.y-flap); ctx.stroke();
+      }
+    }
+
+    resize(){
+      if(!this.canvas || !this.ctx) return;
+      this._resize();
+      this._prerender().then(()=>{
+        const groundY=this.viewH*.92;
+        for(const ch of this.characters) ch.groundY=groundY;
+      });
+    }
+
+    dispose(){
+      this.stop();
+      this.characters=[]; this.birds=[]; this.clouds=[];
+      this.bgFar=null; this.bgMain=null;
+      if(this.canvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+      this.canvas=null; this.ctx=null;
+    }
+  }
+  window.W3DWorld=W3DWorld;
+})();

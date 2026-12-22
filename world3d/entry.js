@@ -59,12 +59,27 @@
 
     overlay = document.createElement('div');
     overlay.id = 'world3dOverlay';
+    if (!document.getElementById('w3dBattleStyle')){
+      const style=document.createElement('style'); style.id='w3dBattleStyle';
+      style.textContent=`
+        #world3dCamera{display:flex;gap:7px;justify-content:center;margin-top:9px;pointer-events:auto}
+        #world3dCamera button{border:1px solid rgba(255,255,255,.28);background:rgba(9,16,34,.72);color:#e8f4ff;border-radius:18px;padding:7px 12px;font:700 10px/1.1 system-ui;letter-spacing:.5px;cursor:pointer;backdrop-filter:blur(8px)}
+        #world3dCamera button.active{background:linear-gradient(120deg,#087ea4,#7542ad);border-color:#a9eaff;box-shadow:0 0 18px #42c9ff66}
+        #world3dStats{color:#dff7ff;text-shadow:0 1px 8px #000}
+      `;
+      document.head.appendChild(style);
+    }
     overlay.innerHTML = `
       <div id="world3dCanvas"></div>
       <div id="world3dHud">
         <div id="world3dTitle">🖼️ Bức tranh thời Đường</div>
         <div id="world3dStats"></div>
-        <div id="world3dHint">← Kéo ngang để ngắm cảnh · Cuộn chuột để di chuyển →</div>
+        <div id="world3dHint">⚔️ Đấu trường pháp thuật · Nhân vật tự giao chiến và hồi sinh</div>
+        <div id="world3dCamera">
+          <button type="button" data-camera="auto" class="active">CAM AUTO</button>
+          <button type="button" data-camera="focus">THEO TRẬN</button>
+          <button type="button" data-camera="orbit">XOAY CẢNH</button>
+        </div>
       </div>
       <button id="world3dClose" type="button" aria-label="Đóng">✕</button>
       <div id="world3dLoading">

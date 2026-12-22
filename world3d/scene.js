@@ -771,6 +771,16 @@
       this.raf = null;
       this.lastTime = 0;
 
+      // Battle simulation
+      this.battleEnabled = true;
+      this.projectiles = [];
+      this.bursts = [];
+      this.spellFeed = [];
+      this.battleClock = 0;
+      this.cameraMode = 'auto'; // auto | focus | orbit
+      this.orbitAngle = 0;
+      this.focusX = 0;
+
       this._onKeyDown = null;
     }
 
@@ -969,10 +979,166 @@
           }
         }
       }
+      if (this.cameraMode === 'focus' && this.characters.length){
+        const alive = this.characters.filter(c => c.hp > 0);
+        const target = alive.length ? alive.reduce((a,b)=>a.x<b.x?a:b) : this.characters[0];
+        this.camera.targetX = Math.max(0, Math.min(this.worldWidth-this.viewW, target.x-this.viewW*0.5));
+      } else if (this.cameraMode === 'orbit'){
+        this.orbitAngle += dt * 0.22;
+        const center = this.worldWidth * 0.5 + Math.sin(this.orbitAngle) * this.worldWidth * 0.28;
+        this.camera.targetX = Math.max(0, Math.min(this.worldWidth-this.viewW, center-this.viewW*0.5));
+      }
       this.camera.x += (this.camera.targetX - this.camera.x) * Math.min(1, dt * 4);
 
       this._render();
       this.raf = requestAnimationFrame(() => this._loop());
+    }
+
+
+    _updateBattle(dt){
+      this.battleClock += dt;
+      const fighters = this.characters.filter(c => c.hp > 0);
+      for (const ch of fighters){
+        let target = null, best = Infinity;
+        for (const other of fighters){
+          if (other === ch || other.team === ch.team) continue;
+          const d = Math.abs(other.x-ch.x);
+          if (d < best){ best=d; target=other; }
+        }
+        ch.combatTarget = target;
+        if (!target) continue;
+        if (ch.attackCooldown <= 0 && best < 390){
+          const spells = [
+            {name:'THIÊN LÔI · CỬU TRỌNG', color:'#65dfff', damage:19, speed:520, kind:'bolt'},
+            {name:'HỒNG LIÊN · PHẦN THIÊN', color:'#ff668c', damage:23, speed:390, kind:'orb'},
+            {name:'HẮC NGUYỆT · PHÁ GIỚI', color:'#b58aff', damage:17, speed:610, kind:'blade'},
+            {name:'LONG MẠCH · CHẤN ẤN', color:'#ffd36a', damage:27, speed:330, kind:'seal'}
+          ];
+          const spell = spells[Math.floor(Math.random()*spells.length)];
+          ch.attackCooldown = 0.85 + Math.random()*1.15;
+          ch.castPose = 1;
+          ch.lastSpell = spell.name;
+          this.projectiles.push({
+            x:ch.x+ch.dir*24, y:ch.groundY-43*ch.height,
+            vx:ch.dir*spell.speed, target, owner:ch,
+            color:spell.color, damage:spell.damage, name:spell.name,
+            kind:spell.kind, life:1.5, phase:Math.random()*6
+          });
+          this._announceSpell(ch, spell.name, spell.color);
+        }
+      }
+      for (let i=this.projectiles.length-1;i>=0;i--){
+        const p=this.projectiles[i];
+        p.life-=dt; p.x+=p.vx*dt; p.phase+=dt*9;
+        if (p.target && p.target.hp>0 && Math.abs(p.x-p.target.x)<22 && Math.abs(p.y-(p.target.groundY-40*p.target.height))<55){
+          p.target.hp-=p.damage;
+          this._makeBurst(p.target.x,p.target.groundY-38,p.color,1.25);
+          if(p.target.hp<=0){
+            p.target.hp=0;
+            p.target.state='down';
+            p.target.respawnTimer=2.0+Math.random()*1.5;
+            this._announceSpell(p.owner, 'LINH HỒN TAN BIẾN', '#fff');
+          }
+          this.projectiles.splice(i,1);
+        } else if(p.life<=0 || p.x<0 || p.x>this.worldWidth){
+          this.projectiles.splice(i,1);
+        }
+      }
+      for(const ch of this.characters){
+        if(ch.hp<=0){
+          ch.respawnTimer=(ch.respawnTimer||2)-dt;
+          if(ch.respawnTimer<=0){
+            ch.hp=ch.maxHp; ch.mana=100;
+            ch.x=Math.max(80,Math.min(this.worldWidth-80,ch.x+(Math.random()-.5)*500));
+            ch.respawnFlash=1.4; ch.attackCooldown=.5+Math.random();
+            ch.state='idle';
+            this._makeBurst(ch.x,ch.groundY-30,'#fff1a8',2);
+            this._announceSpell(ch,'TÁI SINH · PHỤC NGUYÊN','#fff1a8');
+          }
+        }
+      }
+      for(let i=this.spellFeed.length-1;i>=0;i--){
+        this.spellFeed[i].life-=dt;
+        if(this.spellFeed[i].life<=0)this.spellFeed.splice(i,1);
+      }
+      for(let i=this.bursts.length-1;i>=0;i--){
+        const b=this.bursts[i]; b.life-=dt;
+        if(b.life<=0)this.bursts.splice(i,1);
+      }
+    }
+
+    _announceSpell(ch,name,color){
+      this.spellFeed.unshift({text:`${ch.displayName}: ${name}`,color,life:2.1});
+      if(this.spellFeed.length>5)this.spellFeed.length=5;
+    }
+
+    _makeBurst(x,y,color,power){
+      this.bursts.push({x,y,color,life:.72,power,phase:Math.random()*6});
+    }
+
+    setCameraMode(mode){
+      if(!['auto','focus','orbit'].includes(mode)) return;
+      this.cameraMode=mode;
+      this.autoPanEnabled=mode==='auto';
+      this.userIdle=99;
+    }
+
+    _drawMagic(ctx,camX){
+      ctx.save();
+      ctx.translate(-camX,0);
+      // Complex layered magic circles: concentric rings, runic spokes, rotating polygons.
+      for(const p of this.projectiles){
+        ctx.save(); ctx.translate(p.x,p.y);
+        ctx.globalCompositeOperation='lighter';
+        ctx.shadowBlur=18; ctx.shadowColor=p.color;
+        ctx.fillStyle=p.color;
+        ctx.beginPath(); ctx.arc(0,0,p.kind==='seal'?11:7,0,Math.PI*2); ctx.fill();
+        ctx.strokeStyle=p.color; ctx.lineWidth=2;
+        for(let layer=0;layer<3;layer++){
+          const r=13+layer*7;
+          ctx.save(); ctx.rotate(p.phase*(layer%2?-.7:1));
+          ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.stroke();
+          ctx.beginPath();
+          const sides=layer===1?8:6;
+          for(let k=0;k<=sides;k++){
+            const a=k*Math.PI*2/sides;
+            const xx=Math.cos(a)*r, yy=Math.sin(a)*r;
+            if(k===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);
+          }
+          ctx.stroke();
+          for(let k=0;k<12;k++){
+            const a=k*Math.PI/6;
+            ctx.beginPath();ctx.moveTo(Math.cos(a)*(r-3),Math.sin(a)*(r-3));
+            ctx.lineTo(Math.cos(a)*(r+4),Math.sin(a)*(r+4));ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+      for(const b of this.bursts){
+        const t=1-b.life/.72, r=(18+t*75)*b.power;
+        ctx.save();ctx.globalAlpha=Math.max(0,b.life/.72);ctx.globalCompositeOperation='lighter';
+        ctx.strokeStyle=b.color;ctx.lineWidth=3;
+        for(let k=0;k<3;k++){
+          ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.phase+k*2.1+t*4);
+          ctx.beginPath();ctx.arc(0,0,r*(.65+k*.18),0,Math.PI*2);ctx.stroke();
+          ctx.beginPath();
+          for(let j=0;j<6;j++){
+            const a=j*Math.PI/3,rr=r*(.65+k*.18);
+            if(!j)ctx.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);else ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr);
+          }
+          ctx.closePath();ctx.stroke();ctx.restore();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+      for(let i=0;i<this.spellFeed.length;i++){
+        const f=this.spellFeed[i]; f.life-=0; // lifetime is advanced in the scene clock below
+        ctx.save();ctx.globalAlpha=Math.min(1,f.life/.35);
+        ctx.font='bold 12px sans-serif';ctx.textAlign='center';
+        ctx.shadowColor=f.color;ctx.shadowBlur=12;ctx.fillStyle=f.color;
+        ctx.fillText(f.text,this.viewW*.5,this.viewH*.13+i*19);ctx.restore();
+      }
     }
 
     /* ------------------------------------------------ */
