@@ -94,6 +94,20 @@
     try {
       const container = document.getElementById('world3dCanvas');
       scene = new window.W3DScene({ container });
+
+      // FIX: wire camera buttons
+      const camBtns = overlay.querySelectorAll('#world3dCamera button');
+      camBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!scene) return;
+          camBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          scene.setCameraMode(btn.dataset.camera || 'auto');
+        });
+      });
+
       await scene.init();
 
       const people = getCheckedPeople();
