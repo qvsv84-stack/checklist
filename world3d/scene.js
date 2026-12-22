@@ -898,6 +898,11 @@
       ch.groundY = groundY;
       ch.homeX = ch.x;
       ch.homeRange = 160;
+
+      // FIX: bật combat + chia team xen kẽ để có đối thủ
+      ch.combatEnabled = true;
+      ch.team = this.characters.length % 2;
+
       this.characters.push(ch);
       this.characters.sort((a, b) => a.groundY - b.groundY);
     }
@@ -948,11 +953,17 @@
       this.lastTime = now;
       this.time += dt;
 
+      // FIX: chạy battle simulation TRƯỚC khi update nhân vật
+      if (this.battleEnabled) this._updateBattle(dt);
+
       for (let i = 0; i < this.characters.length; i++){
         const ch = this.characters[i];
         if (ch.update) ch.update(dt, this.time);
-        if (ch.x < -80) ch.x = this.worldWidth + 80;
-        if (ch.x > this.worldWidth + 80) ch.x = -80;
+        // Nhân vật combat đã tự clamp trong _updateCombatMotion, không wrap
+        if (!ch.combatEnabled){
+          if (ch.x < -80) ch.x = this.worldWidth + 80;
+          if (ch.x > this.worldWidth + 80) ch.x = -80;
+        }
       }
 
       for (const b of this.birds){
@@ -1086,7 +1097,6 @@
     _drawMagic(ctx,camX){
       ctx.save();
       ctx.translate(-camX,0);
-      // Complex layered magic circles: concentric rings, runic spokes, rotating polygons.
       for(const p of this.projectiles){
         ctx.save(); ctx.translate(p.x,p.y);
         ctx.globalCompositeOperation='lighter';
@@ -1132,8 +1142,10 @@
         ctx.restore();
       }
       ctx.restore();
+
+      // Spell feed HUD
       for(let i=0;i<this.spellFeed.length;i++){
-        const f=this.spellFeed[i]; f.life-=0; // lifetime is advanced in the scene clock below
+        const f=this.spellFeed[i];
         ctx.save();ctx.globalAlpha=Math.min(1,f.life/.35);
         ctx.font='bold 12px sans-serif';ctx.textAlign='center';
         ctx.shadowColor=f.color;ctx.shadowBlur=12;ctx.fillStyle=f.color;
@@ -1162,6 +1174,9 @@
         if (ch.draw) ch.draw(ctx);
       }
       ctx.restore();
+
+      // FIX: vẽ projectile / burst / spell feed
+      if (this.battleEnabled) this._drawMagic(ctx, camX);
 
       const vg = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.4, W/2, H/2, Math.max(W,H)*0.75);
       vg.addColorStop(0, 'rgba(0,0,0,0)');
@@ -1232,6 +1247,9 @@
       this.characters = [];
       this.birds = [];
       this.clouds = [];
+      this.projectiles = [];
+      this.bursts = [];
+      this.spellFeed = [];
       this.bgFar = null;
       this.bgMain = null;
       if (this.canvas && this.canvas.parentNode){
