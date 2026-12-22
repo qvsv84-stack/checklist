@@ -45,6 +45,18 @@
 
       this.avatarImg = null;
       this.avatarLoaded = false;
+
+      // Arcane combat state (managed by W3DScene)
+      this.combatEnabled = false;
+      this.hp = 100;
+      this.maxHp = 100;
+      this.mana = 100;
+      this.attackCooldown = Math.random() * 1.2;
+      this.respawnFlash = 0;
+      this.castPose = 0;
+      this.lastSpell = '';
+      this.team = 0;
+      this.combatTarget = null;
     }
 
     async init(){
@@ -77,6 +89,10 @@
 
     /* ------------------------------------------------ */
     update(dt, time){
+      if (this.combatEnabled){
+        this._updateCombatMotion(dt, time);
+        return;
+      }
       this.timer -= dt;
       this.bobPhase += dt;
 
@@ -282,6 +298,71 @@
       this._drawNameTag(ctx, x, headY - headR - 14 * scale);
     }
 
+
+    _updateCombatMotion(dt, time){
+      this.bobPhase += dt * 2.8;
+      this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+      this.respawnFlash = Math.max(0, this.respawnFlash - dt);
+      this.castPose = Math.max(0, this.castPose - dt * 2.5);
+      if (this.combatTarget && this.hp > 0){
+        const dx = this.combatTarget.x - this.x;
+        const distance = Math.abs(dx);
+        this.dir = dx >= 0 ? 1 : -1;
+        // Quick sidesteps and short dashes keep the arena alive.
+        if (distance > 112){
+          const speed = 155 + Math.sin(time * 5 + this.x) * 24;
+          this.x += this.dir * speed * dt;
+          this.state = 'walk';
+          this.walkPhase += dt * 17;
+        } else if (distance < 58 && Math.sin(time * 3 + this.x) > 0.2){
+          this.x -= this.dir * 82 * dt;
+          this.state = 'walk';
+          this.walkPhase += dt * 20;
+        } else {
+          this.state = 'cast';
+        }
+      }
+      this.x = Math.max(48, Math.min(5952, this.x));
+    }
+
+    _drawBattleOverlay(ctx){
+      if (!this.combatEnabled) return;
+      const x = this.x, y = this.groundY, s = this.height;
+      const pulse = 0.5 + Math.sin(this.bobPhase * 4) * 0.5;
+      const color = this.team === 0 ? '#57d9ff' : '#ff5a9d';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const aura = ctx.createRadialGradient(x, y - 30*s, 2, x, y - 30*s, 35*s);
+      aura.addColorStop(0, color + '55');
+      aura.addColorStop(1, color + '00');
+      ctx.fillStyle = aura;
+      ctx.beginPath(); ctx.ellipse(x, y - 30*s, 35*s, 48*s, 0, 0, Math.PI*2); ctx.fill();
+      if (this.castPose > 0.02){
+        const handX = x + this.dir * 25*s, handY = y - 43*s;
+        ctx.strokeStyle = color; ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(handX, handY, (8 + pulse*5)*s, 0, Math.PI*2);
+        ctx.stroke();
+        for(let i=0;i<6;i++){
+          const a = this.bobPhase*5 + i*Math.PI/3;
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.arc(handX+Math.cos(a)*13*s, handY+Math.sin(a)*13*s, 1.8*s, 0, Math.PI*2); ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      // Compact floating HP bar.
+      const bw = 42*s, by = y - 76*s;
+      ctx.fillStyle = 'rgba(8,12,25,.78)'; ctx.fillRect(x-bw/2, by, bw, 5*s);
+      ctx.fillStyle = this.hp > 55 ? '#5cffad' : this.hp > 25 ? '#ffd45c' : '#ff496c';
+      ctx.fillRect(x-bw/2, by, bw*Math.max(0,this.hp/this.maxHp), 5*s);
+      if (this.respawnFlash > 0){
+        ctx.strokeStyle = `rgba(255,255,255,${this.respawnFlash})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(x, y-30*s, 30*s + (1-this.respawnFlash)*20, 0, Math.PI*2); ctx.stroke();
+      }
+    }
+
     _drawHair(ctx, hx, hy, r, s, isLady, isMonk){
       if (isMonk) return;
       ctx.fillStyle = this.hairColor;
@@ -454,6 +535,12 @@
 
     dispose(){ /* nothing to free */ }
   }
+
+  const _drawCharacter = W3DCharacter.prototype.draw;
+  W3DCharacter.prototype.draw = function(ctx){
+    _drawCharacter.call(this, ctx);
+    this._drawBattleOverlay(ctx);
+  };
 
   window.W3DCharacter = W3DCharacter;
 })();
