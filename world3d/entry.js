@@ -100,7 +100,7 @@
           scene.scene.add(sprite);
           scene.characters.push(ch);
         }));
-        if (statsEl) statsEl.textContent = `${people.length} nhân vật đang bay lượn · ${people.length > 25 ? 'hiện 25' : 'đầy đủ'}`;
+        if (statsEl) statsEl.textContent = `${people.length} nhân vật trên đảo · ${people.length > 25 ? 'hiện 25' : 'đầy đủ'}`;
       }
 
       window.addEventListener('resize', onResize);
