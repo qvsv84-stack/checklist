@@ -1,9 +1,9 @@
-/* Entry — FAB, open/close, wire to SrankCore + checkinDone */
+/* Entry — FAB, open/close, wire to SrankCore + checkinDone (2D painting world) */
 (function(){
   "use strict";
   if (window.World3D) return;
 
-  let scene = null;
+  let world = null;
   let overlay = null;
   let fab = null;
 
@@ -45,8 +45,8 @@
     fab = document.createElement('button');
     fab.id = 'world3dFab';
     fab.type = 'button';
-    fab.setAttribute('aria-label', 'Vào đảo anime 3D');
-    fab.innerHTML = '<span class="w3d-fab-icon">🌸</span><span class="w3d-fab-label">Đảo 3D</span>';
+    fab.setAttribute('aria-label', 'Vào bức tranh thời Đường');
+    fab.innerHTML = '<span class="w3d-fab-icon">🖼️</span><span class="w3d-fab-label">Tranh 3D</span>';
     fab.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(); });
     document.body.appendChild(fab);
     requestAnimationFrame(() => fab.classList.add('show'));
@@ -62,13 +62,14 @@
     overlay.innerHTML = `
       <div id="world3dCanvas"></div>
       <div id="world3dHud">
-        <div id="world3dTitle">🌸 Đảo Anime 3D</div>
+        <div id="world3dTitle">🖼️ Bức tranh thời Đường</div>
         <div id="world3dStats"></div>
+        <div id="world3dHint">← Kéo ngang để ngắm cảnh · Cuộn chuột để di chuyển →</div>
       </div>
       <button id="world3dClose" type="button" aria-label="Đóng">✕</button>
       <div id="world3dLoading">
         <div class="w3d-spinner"></div>
-        <div class="w3d-loading-text">Đang tải đảo anime…</div>
+        <div class="w3d-loading-text">Đang vẽ bức tranh…</div>
       </div>
     `;
     document.body.appendChild(overlay);
@@ -76,35 +77,26 @@
     document.getElementById('world3dClose').addEventListener('click', close);
 
     try {
-      await window.W3DLoader.loadThree();
       const container = document.getElementById('world3dCanvas');
-
-      scene = new window.W3DScene({ container });
-      scene.init();
-
-      scene.add(window.W3DSky());
-      scene.add(window.W3DStars());
-      scene.add(window.W3DSea());
-      scene.add(window.W3DFish());
+      world = new window.W3DWorld({ container });
+      await world.init();
 
       const people = getCheckedPeople();
       const statsEl = document.getElementById('world3dStats');
 
       if (people.length === 0){
-        if (statsEl) statsEl.textContent = 'Chưa có ai lên đảo hôm nay 🌸';
+        if (statsEl) statsEl.textContent = 'Chưa có ai bước vào tranh hôm nay 🌸';
       } else {
         const limited = people.slice(0, 25);
         await Promise.all(limited.map(async (p) => {
-          const ch = window.W3DCharacter(p);
-          const sprite = await ch.init();
-          scene.scene.add(sprite);
-          scene.characters.push(ch);
+          const ch = new window.W3DCharacter(p);
+          await ch.init();
+          world.addCharacter(ch);
         }));
-        if (statsEl) statsEl.textContent = `🌸 ${people.length} nhân vật trên đảo · ${people.length > 25 ? 'hiện 25' : 'đầy đủ'}`;
+        if (statsEl) statsEl.textContent = `🎋 ${people.length} nhân vật trong tranh · ${people.length > 25 ? 'hiện 25' : 'đầy đủ'}`;
       }
 
-      window.addEventListener('resize', onResize);
-      scene.start();
+      world.start();
 
       const loadEl = document.getElementById('world3dLoading');
       if (loadEl) loadEl.classList.add('hide');
@@ -115,12 +107,9 @@
     }
   }
 
-  function onResize(){ if (scene) scene.resize(); }
-
   function close(){
     if (!overlay) return;
-    window.removeEventListener('resize', onResize);
-    if (scene){ try { scene.dispose(); } catch(_){} scene = null; }
+    if (world){ try { world.dispose(); } catch(_){} world = null; }
     overlay.remove();
     overlay = null;
     document.body.style.overflow = '';
