@@ -3,7 +3,7 @@
   "use strict";
   if (window.World3D) return;
 
-  let world = null;
+  let scene = null;
   let overlay = null;
   let fab = null;
 
@@ -78,8 +78,8 @@
 
     try {
       const container = document.getElementById('world3dCanvas');
-      world = new window.W3DWorld({ container });
-      await world.init();
+      scene = new window.W3DScene({ container });
+      await scene.init();
 
       const people = getCheckedPeople();
       const statsEl = document.getElementById('world3dStats');
@@ -91,12 +91,13 @@
         await Promise.all(limited.map(async (p) => {
           const ch = new window.W3DCharacter(p);
           await ch.init();
-          world.addCharacter(ch);
+          scene.addCharacter(ch);
         }));
         if (statsEl) statsEl.textContent = `🎋 ${people.length} nhân vật trong tranh · ${people.length > 25 ? 'hiện 25' : 'đầy đủ'}`;
       }
 
-      world.start();
+      window.addEventListener('resize', onResize);
+      scene.start();
 
       const loadEl = document.getElementById('world3dLoading');
       if (loadEl) loadEl.classList.add('hide');
@@ -107,9 +108,12 @@
     }
   }
 
+  function onResize(){ if (scene) scene.resize(); }
+
   function close(){
     if (!overlay) return;
-    if (world){ try { world.dispose(); } catch(_){} world = null; }
+    window.removeEventListener('resize', onResize);
+    if (scene){ try { scene.dispose(); } catch(_){} scene = null; }
     overlay.remove();
     overlay = null;
     document.body.style.overflow = '';
