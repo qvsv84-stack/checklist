@@ -45,8 +45,8 @@
     fab = document.createElement('button');
     fab.id = 'world3dFab';
     fab.type = 'button';
-    fab.setAttribute('aria-label', 'Vào bản đồ 3D');
-    fab.innerHTML = '<span class="w3d-fab-icon">🌌</span><span class="w3d-fab-label">Bản đồ 3D</span>';
+    fab.setAttribute('aria-label', 'Vào đảo anime 3D');
+    fab.innerHTML = '<span class="w3d-fab-icon">🌸</span><span class="w3d-fab-label">Đảo 3D</span>';
     fab.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); open(); });
     document.body.appendChild(fab);
     requestAnimationFrame(() => fab.classList.add('show'));
@@ -62,13 +62,13 @@
     overlay.innerHTML = `
       <div id="world3dCanvas"></div>
       <div id="world3dHud">
-        <div id="world3dTitle">🌌 Bản đồ 3D</div>
+        <div id="world3dTitle">🌸 Đảo Anime 3D</div>
         <div id="world3dStats"></div>
       </div>
       <button id="world3dClose" type="button" aria-label="Đóng">✕</button>
       <div id="world3dLoading">
         <div class="w3d-spinner"></div>
-        <div class="w3d-loading-text">Đang tải thế giới 3D…</div>
+        <div class="w3d-loading-text">Đang tải đảo anime…</div>
       </div>
     `;
     document.body.appendChild(overlay);
@@ -91,7 +91,7 @@
       const statsEl = document.getElementById('world3dStats');
 
       if (people.length === 0){
-        if (statsEl) statsEl.textContent = 'Chưa có ai check hôm nay 😿';
+        if (statsEl) statsEl.textContent = 'Chưa có ai lên đảo hôm nay 🌸';
       } else {
         const limited = people.slice(0, 25);
         await Promise.all(limited.map(async (p) => {
@@ -100,7 +100,7 @@
           scene.scene.add(sprite);
           scene.characters.push(ch);
         }));
-        if (statsEl) statsEl.textContent = `${people.length} nhân vật trên đảo · ${people.length > 25 ? 'hiện 25' : 'đầy đủ'}`;
+        if (statsEl) statsEl.textContent = `🌸 ${people.length} nhân vật trên đảo · ${people.length > 25 ? 'hiện 25' : 'đầy đủ'}`;
       }
 
       window.addEventListener('resize', onResize);
