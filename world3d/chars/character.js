@@ -1,4 +1,4 @@
-/* Character — 2D Tang-dynasty style figure; walks, works in the painting */
+/* Character — 2D Tang-dynasty style figure; walks, works, fights (Xian Ni style) */
 (function(){
   "use strict";
   if (window.W3DCharacter) return;
@@ -22,7 +22,6 @@
       this.time = opts.time || '';
       this.avatarUrl = opts.avatarUrl || '';
 
-      // World position (set by scene)
       this.x = 0;
       this.groundY = 0;
       this.homeX = 0;
@@ -46,7 +45,7 @@
       this.avatarImg = null;
       this.avatarLoaded = false;
 
-      // Arcane combat state (managed by W3DScene)
+      // Combat state
       this.combatEnabled = false;
       this.hp = 100;
       this.maxHp = 100;
@@ -57,6 +56,15 @@
       this.lastSpell = '';
       this.team = 0;
       this.combatTarget = null;
+
+      // NEW: motion state (Xian Ni mobility)
+      this.yOffset = 0;           // current height above ground
+      this.targetYOffset = 0;     // target height (for fly/jump)
+      this.vx = 0;                // horizontal dash velocity
+      this.dashTrail = [];        // afterimage positions
+      this.isFlying = false;
+      this.flyTimer = 0;
+      this.dodgeCooldown = 0;
     }
 
     async init(){
@@ -87,7 +95,6 @@
       });
     }
 
-    /* ------------------------------------------------ */
     update(dt, time){
       if (this.combatEnabled){
         this._updateCombatMotion(dt, time);
@@ -138,17 +145,23 @@
       }
     }
 
-    /* ------------------------------------------------ */
     draw(ctx){
       const x = this.x;
-      const y = this.groundY;
+      const groundY = this.groundY;
+      const y = this.groundY - this.yOffset;   // elevated body
       const s = this.height;
       const role = this.role;
 
-      // Ground shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+      // Dash afterimage (behind body)
+      if (this.dashTrail.length){
+        this._drawDashTrail(ctx, groundY, s);
+      }
+
+      // Ground shadow stays on ground even when flying
+      const shadowScale = 1 - Math.min(0.75, this.yOffset / 260);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.18 * shadowScale})`;
       ctx.beginPath();
-      ctx.ellipse(x, y, 16 * s, 5 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, groundY, 16 * s * shadowScale, 5 * s * shadowScale, 0, 0, Math.PI * 2);
       ctx.fill();
 
       let bodyLift = 0;
@@ -298,17 +311,85 @@
       this._drawNameTag(ctx, x, headY - headR - 14 * scale);
     }
 
+    /* NEW: dash afterimage trail */
+    _drawDashTrail(ctx, groundY, s){
+      for (const t of this.dashTrail){
+        const a = (t.life / 0.3) * 0.55;
+        const tw = 10 * s;
+        const th = 36 * s;
+        const ty = groundY - t.y - th * 0.6;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a;
+        ctx.fillStyle = this.team === 0 ? '#57d9ff' : '#ff5a9d';
+        ctx.beginPath();
+        ctx.ellipse(t.x, ty, tw, th * 0.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = a * 1.6;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(t.x, ty, tw * 0.5, th * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
     _updateCombatMotion(dt, time){
       this.bobPhase += dt * 2.8;
       this.attackCooldown = Math.max(0, this.attackCooldown - dt);
       this.respawnFlash = Math.max(0, this.respawnFlash - dt);
       this.castPose = Math.max(0, this.castPose - dt * 2.5);
-      if (this.combatTarget && this.hp > 0){
+      this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+
+      // Apply dash velocity (friction)
+      if (Math.abs(this.vx) > 3){
+        this.x += this.vx * dt;
+        this.vx *= Math.pow(0.01, dt);
+        // Record trail positions
+        if (this.dashTrail.length === 0 ||
+            Math.abs(this.dashTrail[this.dashTrail.length - 1].x - this.x) > 12){
+          this.dashTrail.push({ x: this.x, y: this.yOffset, life: 0.3 });
+          if (this.dashTrail.length > 10) this.dashTrail.shift();
+        }
+      } else {
+        this.vx = 0;
+      }
+
+      // Decay trail
+      for (let i = this.dashTrail.length - 1; i >= 0; i--){
+        this.dashTrail[i].life -= dt;
+        if (this.dashTrail[i].life <= 0) this.dashTrail.splice(i, 1);
+      }
+
+      // Smooth vertical flight
+      const dy = this.targetYOffset - this.yOffset;
+      if (Math.abs(dy) > 0.5){
+        this.yOffset += dy * Math.min(1, dt * 8);
+      } else {
+        this.yOffset = this.targetYOffset;
+      }
+
+      // Auto-descend after flight (unless dead)
+      if (this.isFlying && this.hp > 0){
+        this.flyTimer += dt;
+        if (this.flyTimer > 3.5){
+          this.isFlying = false;
+          this.targetYOffset = 0;
+          this.flyTimer = 0;
+        }
+      }
+
+      // Dead → return to ground
+      if (this.hp <= 0){
+        this.targetYOffset = 0;
+        this.isFlying = false;
+      }
+
+      // Combat auto-move (skip during dash)
+      if (this.combatTarget && this.hp > 0 && Math.abs(this.vx) < 20){
         const dx = this.combatTarget.x - this.x;
         const distance = Math.abs(dx);
         this.dir = dx >= 0 ? 1 : -1;
-        // Quick sidesteps and short dashes keep the arena alive.
         if (distance > 112){
           const speed = 155 + Math.sin(time * 5 + this.x) * 24;
           this.x += this.dir * speed * dt;
@@ -327,9 +408,12 @@
 
     _drawBattleOverlay(ctx){
       if (!this.combatEnabled) return;
-      const x = this.x, y = this.groundY, s = this.height;
+      const x = this.x;
+      const y = this.groundY - this.yOffset;   // HP bar follows body
+      const s = this.height;
       const pulse = 0.5 + Math.sin(this.bobPhase * 4) * 0.5;
       const color = this.team === 0 ? '#57d9ff' : '#ff5a9d';
+
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const aura = ctx.createRadialGradient(x, y - 30*s, 2, x, y - 30*s, 35*s);
@@ -351,7 +435,7 @@
       }
       ctx.restore();
 
-      // Compact floating HP bar.
+      // HP bar
       const bw = 42*s, by = y - 76*s;
       ctx.fillStyle = 'rgba(8,12,25,.78)'; ctx.fillRect(x-bw/2, by, bw, 5*s);
       ctx.fillStyle = this.hp > 55 ? '#5cffad' : this.hp > 25 ? '#ffd45c' : '#ff496c';
