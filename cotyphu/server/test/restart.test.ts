@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Client, start, table } from "./helpers.ts";
+import pg from "pg";
+import { PgStore, type Store } from "../src/store.ts";
+
+/** Chạy trên bộ nhớ, và trên PostgreSQL thật khi có TEST_DATABASE_URL (CI luôn có). */
+const url = process.env.TEST_DATABASE_URL;
+async function scenario(open: () => Promise<Store>) {
+  const s1 = await start({}, await open());
+  const { a, b } = await table(s1.base);
+  a.play();
+  await a.until(() => a.last!.v >= 1 || a.seat !== a.last!.state.turn, "có nước đi");
+  a.autoplay = false;
+  await new Promise((r) => setTimeout(r, 50));
+  await s1.app.close();
+  await Promise.all([a, b].map((c) => c.until(() => c.closed !== null, "mất kết nối")));
+
+  const s2 = await start({}, await open());
+  const a2 = new Client(s2.base, a.cookie), b2 = new Client(s2.base, b.cookie);
+  await Promise.all([a2, b2].map((c) => c.until(() => !!c.last, "vào lại ván")));
+  assert.deepEqual(a2.last!.state.players.map((p) => p.pos), a.last!.state.players.map((p) => p.pos));
+  a2.play(); b2.play();
+  await Promise.all([a2, b2].map((c) => c.until(() => !!c.result, "xong ván")));
+  assert.ok(await s2.store.getMatch(a2.result!.matchId));
+  assert.equal((await s2.store.history(a2.id, 5)).length, 1);
+  assert.equal((await s2.store.loadRooms()).length, 0);
+
+  const rec = (await s2.store.getMatch(a2.result!.matchId))!;
+  const id = crypto.randomUUID(), res = [{ userId: a2.id, place: 1, delta: 16 }, { userId: b2.id, place: 2, delta: -16 }];
+  await s2.store.finishMatch(id, true, rec, res);
+  await s2.store.finishMatch(id, true, rec, res);
+  assert.equal((await s2.store.getUser(a2.id))!.mmr, 1016);
+  assert.ok((await s2.store.leaderboard(50)).some((u) => u.id === a2.id && u.wins === 1));
+  await s2.app.close();
+}
+
+test("server khởi động lại giữa ván (bộ nhớ)", async () => {
+  const { MemoryStore } = await import("../src/store.ts");
+  const m = new MemoryStore();
+  await scenario(async () => m);
+});
+test("server khởi động lại giữa ván (PostgreSQL)", { skip: !url && "thiếu TEST_DATABASE_URL" }, async () => {
+  await scenario(async () => { const p = new PgStore(url!); await p.migrate(); return p; });
+});
+test("cơ sở dữ liệu ngủ và cắt kết nối rảnh: server không sập, lần sau tự nối lại", { skip: !url && "thiếu TEST_DATABASE_URL" }, async () => {
+  const p = new PgStore(url!);
+  await p.migrate();
+  const u = await p.createUser("Ngủ");
+  const admin = new pg.Client(url!);
+  await admin.connect();
+  const cut = await admin.query("select pg_terminate_backend(pid) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend' and state = 'idle'");
+  assert.ok(cut.rowCount! > 0);
+  await admin.end();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await p.getUser(u.id))!.name, "Ngủ");
+  await p.close();
+});

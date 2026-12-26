@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ctp
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Đặt DB_PASSWORD trong .env}
+    volumes: [db:/var/lib/postgresql]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U ctp"], interval: 3s, retries: 20 }
+    restart: unless-stopped
+  game:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://ctp:${DB_PASSWORD}@db:5432/ctp
+      JWT_SECRET: ${JWT_SECRET:?Đặt JWT_SECRET trong .env}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    ports: ["${PORT:-8080}:8080"]
+    stop_grace_period: 15s
+    restart: unless-stopped
+volumes: { db: {} }
