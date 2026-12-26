@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Client, start, table } from "./helpers.ts";
+import pg from "pg";
 import { PgStore, type Store } from "../src/store.ts";
 
 /** Chạy trên bộ nhớ, và trên PostgreSQL thật khi có TEST_DATABASE_URL (CI luôn có). */
@@ -41,4 +42,17 @@ test("server khởi động lại giữa ván (bộ nhớ)", async () => {
 });
 test("server khởi động lại giữa ván (PostgreSQL)", { skip: !url && "thiếu TEST_DATABASE_URL" }, async () => {
   await scenario(async () => { const p = new PgStore(url!); await p.migrate(); return p; });
+});
+test("cơ sở dữ liệu ngủ và cắt kết nối rảnh: server không sập, lần sau tự nối lại", { skip: !url && "thiếu TEST_DATABASE_URL" }, async () => {
+  const p = new PgStore(url!);
+  await p.migrate();
+  const u = await p.createUser("Ngủ");
+  const admin = new pg.Client(url!);
+  await admin.connect();
+  const cut = await admin.query("select pg_terminate_backend(pid) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend' and state = 'idle'");
+  assert.ok(cut.rowCount! > 0);
+  await admin.end();
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await p.getUser(u.id))!.name, "Ngủ");
+  await p.close();
 });

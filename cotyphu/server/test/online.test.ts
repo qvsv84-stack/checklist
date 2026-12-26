@@ -175,3 +175,13 @@ test("luật và Elo", () => {
   assert.deepEqual(eloDeltas([{ id: "a", mmr: 1000 }, { id: "b", mmr: 1000 }]), { a: 16, b: -16 });
   assert.ok(eloDeltas([{ id: "a", mmr: 800 }, { id: "b", mmr: 1200 }]).a! > 28);
 });
+
+test("giới hạn theo IP: không lách được bằng X-Forwarded-For giả", async () => {
+  const t = await start({ guestLimit: 3, trustProxy: true, ipHeader: "cf-connecting-ip" });
+  const hit = async (h: Record<string, string>) => (await fetch(`${t.base}/api/guest`, { method: "POST", headers: { origin: t.base, "content-type": "application/json", ...h }, body: '{"name":"x"}' })).status;
+  const spoof = [];
+  for (let i = 0; i < 5; i++) spoof.push(await hit({ "x-forwarded-for": `9.9.9.${i}, 1.1.1.1` }));
+  assert.deepEqual(spoof, [200, 200, 200, 429, 429]);
+  assert.equal(await hit({ "cf-connecting-ip": "5.5.5.5", "x-forwarded-for": "1.1.1.1" }), 200);
+  await t.app.close();
+});

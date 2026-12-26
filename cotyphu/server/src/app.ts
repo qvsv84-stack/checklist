@@ -1,3 +1,4 @@
+import compress from "@fastify/compress";
 import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
@@ -5,6 +6,7 @@ import serveStatic from "@fastify/static";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { SignJWT, jwtVerify } from "jose";
 import { existsSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { Lobby, type Conn, type Timing } from "./lobby.ts";
@@ -12,7 +14,7 @@ import type { ClientMsg } from "./protocol.ts";
 import type { Store, User } from "./store.ts";
 
 export type Config = {
-  store: Store; secret: string; production: boolean; log?: boolean; trustProxy?: boolean;
+  store: Store; secret: string; production: boolean; log?: boolean; trustProxy?: boolean; ipHeader?: string;
   origins?: string[]; metricsToken?: string; timing?: Partial<Timing>; guestLimit?: number; messagesPerSecond?: number;
 };
 const COOKIE = "ctp_session";
@@ -26,7 +28,7 @@ const cleanName = (n: unknown): string =>
 export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lobby: Lobby }> {
   const app = Fastify({
     logger: cfg.log ? { redact: ["req.headers.cookie", "req.headers.authorization"] } : false,
-    trustProxy: cfg.trustProxy ?? false, bodyLimit: 16_384,
+    bodyLimit: 16_384,
   });
   const key = new TextEncoder().encode(cfg.secret);
   const lobby = new Lobby(cfg.store, app.log, cfg.timing);
@@ -41,8 +43,16 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
     },
     hsts: cfg.production,
   });
+  /** Chỉ tin header do proxy ghi: header chỉ định sẵn, hoặc phần tử cuối của X-Forwarded-For (các phần tử trước có thể bị giả). */
+  const clientIp = (req: IncomingMessage): string => {
+    const named = cfg.ipHeader && req.headers[cfg.ipHeader];
+    if (typeof named === "string" && named) return named;
+    const last = cfg.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim() : "";
+    return last || req.socket.remoteAddress || "";
+  };
+  await app.register(compress);
   await app.register(cookie);
-  await app.register(rateLimit, { max: 300, timeWindow: "1 minute" });
+  await app.register(rateLimit, { max: 300, timeWindow: "1 minute", keyGenerator: (req) => clientIp(req.raw) });
 
   const sameOrigin = (req: { headers: { origin?: string; host?: string } }): boolean => {
     const o = req.headers.origin;
@@ -118,7 +128,11 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
   });
 
   // ---------- WebSocket ----------
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
+  const wss = new WebSocketServer({ 
+    noServer: true, maxPayload: 8192,
+    // Mỗi trạng thái là JSON 2-4 KB lặp lại nhiều; nén để đỡ tốn băng thông của gói miễn phí và mạng di động.
+    perMessageDeflate: { threshold: 512, serverNoContextTakeover: true, clientNoContextTakeover: true },
+  });
   const rate = cfg.messagesPerSecond ?? 10;
   const perIp = new Map<string, number>();
   app.server.on("upgrade", (req, socket, head) => {
@@ -127,8 +141,7 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
     void (async () => {
       if (req.url?.split("?")[0] !== "/ws") return refuse("404 Not Found");
       if (!sameOrigin(req)) return refuse("403 Forbidden");
-      const forwarded = cfg.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim() : "";
-      const ip = forwarded || req.socket.remoteAddress || "";
+      const ip = clientIp(req);
       if ((perIp.get(ip) ?? 0) >= MAX_CONNS_PER_IP) return refuse("429 Too Many Requests");
       const user = await verify(app.parseCookie(req.headers.cookie ?? "")[COOKIE]);
       if (!user) return refuse("401 Unauthorized");

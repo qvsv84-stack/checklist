@@ -14,6 +14,7 @@ const { app, lobby } = await buildApp({
   store, production, log: true,
   secret: env.JWT_SECRET ?? randomBytes(32).toString("hex"),
   trustProxy: env.TRUST_PROXY === "1",
+  ipHeader: env.CLIENT_IP_HEADER?.toLowerCase(),
   origins: env.ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean),
   metricsToken: env.METRICS_TOKEN,
 });

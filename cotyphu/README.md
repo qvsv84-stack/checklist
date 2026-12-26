@@ -40,7 +40,16 @@ Game là **một** container Node.js phục vụ cả web lẫn WebSocket, kèm 
 
 HTTPS là bắt buộc: ở chế độ production, cookie đăng nhập chỉ gửi qua HTTPS (trừ `localhost`).
 
-### Dịch vụ có sẵn (Render, Railway, Fly.io...)
+### Miễn phí: Render và Neon
+
+Render chạy server, Neon giữ dữ liệu. Cấu hình có sẵn trong `render.yaml` ở gốc repo.
+
+1. Ở [neon.com](https://neon.com), tạo project vùng Singapore và chép **Connection string** (tắt *Connection pooling*).
+2. Ở Render, chọn **New > Blueprint**, chọn repo này và nhánh có `render.yaml`, dán chuỗi trên vào `DATABASE_URL`.
+
+Giới hạn (theo trang chính thức, tháng 12/2026): server ngủ sau 15 phút không ai dùng và mất khoảng một phút để thức; Render có thể khởi động lại bất cứ lúc nào; 5 GB băng thông mỗi tháng. Neon có 1 GB dữ liệu và 100 giờ tính toán (CU-hour) mỗi tháng.
+
+### Dịch vụ khác (Railway, Fly.io...)
 
 Tạo dịch vụ web từ `Dockerfile`, thư mục gốc `cotyphu`, thêm PostgreSQL, rồi đặt biến môi trường. Chạy đúng **một** bản (instance) và tắt tự động nhân bản.
 
@@ -49,6 +58,7 @@ Tạo dịch vụ web từ `Dockerfile`, thư mục gốc `cotyphu`, thêm Postg
 | `DATABASE_URL` | Có | Chuỗi kết nối PostgreSQL |
 | `JWT_SECRET` | Có | Tối thiểu 32 ký tự. Đổi giá trị này là mọi người chơi mất phiên |
 | `TRUST_PROXY` | Khi có proxy | `1` để lấy đúng IP. Chỉ bật khi proxy tự ghi `X-Forwarded-For` |
+| `CLIENT_IP_HEADER` | Không | Tên header chứa IP thật do CDN ghi, ví dụ `cf-connecting-ip` trên Render. Được ưu tiên hơn `TRUST_PROXY` |
 | `ALLOWED_ORIGINS` | Không | Tên miền khác được phép kết nối, cách nhau bằng dấu phẩy |
 | `METRICS_TOKEN` | Không | Bật `/metrics` (Prometheus), gọi kèm `Authorization: Bearer <token>` |
 

@@ -72,7 +72,11 @@ const USER = "id, name, mmr, games, wins";
 
 export class PgStore implements Store {
   private pool: pg.Pool;
-  constructor(url: string) { this.pool = new pg.Pool({ connectionString: url, max: 10 }); }
+  constructor(url: string) {
+    this.pool = new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 15_000 });
+    // Cơ sở dữ liệu miễn phí tự ngủ và cắt kết nối rảnh. Không nghe sự kiện này thì cả server sẽ sập.
+    this.pool.on("error", (e) => console.error("db idle connection lost:", e.message));
+  }
 
   async migrate(): Promise<void> {
     const dir = new URL("../migrations/", import.meta.url);
