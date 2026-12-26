@@ -86,7 +86,7 @@
   async function drawCanvas() {
     const all = rows();
     if (!all.length) return null;
-    await Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 16px "Be Vietnam Pro"`, "Đảo Mèo ả")).concat(
+    await Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 16px "Be Vietnam Pro"`, "Đảo Mèo ả").catch(() => {})).concat(
       all.map(async x => { x.img = await loadImage(window.getAvatarUrl(x.name)); })));
     const W = 540, HEAD = 132, ROW = 62, FOOT = 48, PAD = 20, H = HEAD + all.length * ROW + FOOT + 8;
     const scale = Math.min(3, Math.max(2, window.devicePixelRatio || 2));

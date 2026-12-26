@@ -311,10 +311,11 @@
   }
 
   Auth.onChange(function(user){
+    const changed = (user && user.displayName) !== (currentUser && currentUser.displayName);
     currentUser = user;
     updateLogoutBtn();
 
-    if (!user) {
+    if (!user || changed) {
       _userCheckPassed = false;
       _userCheckRetries = 0;
     }

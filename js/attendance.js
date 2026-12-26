@@ -34,7 +34,7 @@ if(attendanceSyncBtn)attendanceSyncBtn.addEventListener("click",function(e){
   if(!canEditAttendance())return;
   attendanceSyncBtn.classList.add("spinning");
   setAttendanceFooterState("syncing","Đang đồng bộ…");
-  loadAttendanceMonth(!0).then(function(){setAttendanceFooterState("ok","Đã đồng bộ")}).catch(function(err){setAttendanceFooterState("error","Lỗi đồng bộ: "+attendanceErrorText(err))}).finally(function(){setTimeout(function(){attendanceSyncBtn.classList.remove("spinning")},400)});
+  loadAttendanceMonth(!0).catch(function(err){setAttendanceFooterState("error","Lỗi đồng bộ: "+attendanceErrorText(err))}).finally(function(){setTimeout(function(){attendanceSyncBtn.classList.remove("spinning")},400)});
 });
 if(back)back.addEventListener("click",closePage);
 window.__openAttendancePage=openPage;

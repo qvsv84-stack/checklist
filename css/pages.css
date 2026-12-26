@@ -83,8 +83,6 @@ button.att-day:hover { box-shadow: inset 0 0 0 2px rgba(11, 110, 127, .35); }
 .page-body > .note { margin-top: 12px; }
 .att-footer-line { margin-top: 4px; font-size: 13px; color: var(--muted); }
 .att-footer-line.error { color: var(--bad); font-weight: 700; }
-#attendanceSyncBtn:not(.spinning) { visibility: hidden; }
-.user-is-admin #attendanceSyncBtn { visibility: visible; }
 
 .name-list { display: grid; margin-top: 10px; }
 .name-list button { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 10px; border-radius: 12px; text-align: left; font-weight: 700; }

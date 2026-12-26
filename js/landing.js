@@ -184,7 +184,7 @@
       if (m.url) audio.src = m.url;
       else { audio.pause(); audio.removeAttribute("src"); }
     }
-    audio.volume = Math.max(0, Math.min(1, Number(m.volume) || 0.4));
+    audio.volume = Math.max(0, Math.min(1, Number(m.volume ?? 0.4)));
     return !!m.url;
   }
   /* Trình duyệt chỉ cho phát sau khi người dùng chạm vào trang */

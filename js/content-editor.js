@@ -34,6 +34,9 @@
   var RPC_TIMEOUT     = 15000;
   var EXTRACT_TIMEOUT = 30000;
 
+  /* 0 là giá trị hợp lệ (tắt tiếng), chỉ dùng 0.4 khi chưa có số */
+  function volumeOf(v) { var n = parseFloat(v); return isFinite(n) ? n : 0.4; }
+
   var state = {
     title:  { line1: "", line2: "" },
     lyrics: { raw: "" },
@@ -178,7 +181,7 @@
     return {
       url: String(state.music.url || ""),
       sourceUrl: String(state.music.sourceUrl || ""),
-      volume: Number(state.music.volume) || 0.4,
+      volume: volumeOf(state.music.volume),
       updatedAt: Number(state.music.updatedAt) || 0
     };
   }
@@ -188,7 +191,7 @@
     if (!o || typeof o.url !== "string") return false;
     state.music.url = o.url;
     state.music.sourceUrl = typeof o.sourceUrl === "string" ? o.sourceUrl : "";
-    state.music.volume = Number(o.volume) || 0.4;
+    state.music.volume = volumeOf(o.volume);
     state.music.updatedAt = Number(o.updatedAt) || 0;
     return true;
   }
@@ -209,7 +212,7 @@
       if (!o || typeof o.url !== "string") return false;
       var nu = o.url;
       var ns = typeof o.sourceUrl === "string" ? o.sourceUrl : "";
-      var nv = Number(o.volume) || 0.4;
+      var nv = volumeOf(o.volume);
       var nt = Number(o.updatedAt) || 0;
       var changed = (nu !== state.music.url) || (ns !== state.music.sourceUrl) ||
                     (nv !== state.music.volume) || (nt !== state.music.updatedAt);
@@ -417,7 +420,7 @@
 
     ta.value = state.lyrics.raw || "";
     urlInput.value = state.music.sourceUrl || state.music.url || "";
-    volInput.value = Math.round((state.music.volume || 0.4) * 100);
+    volInput.value = Math.round(volumeOf(state.music.volume) * 100);
     volLabel.textContent = volInput.value + "%";
 
     function updateLyricsPreview() {

@@ -45,7 +45,7 @@
 @keyframes wave { 0%, 14%, 100% { transform: none; } 7% { transform: translateY(-5px); } }
 .landing-title { font-size: clamp(25px, 7.5vw, 38px); line-height: 1.18; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
 .rainbow-line { display: block; }
-.user-is-admin .landing-title, .user-is-admin .landing-dynamic-wrap { -webkit-user-select: none; user-select: none; }
+.landing-title, .landing-dynamic-wrap { -webkit-user-select: none; user-select: none; }
 .birthday-countdown { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 14px; border-radius: 16px; background: rgba(255, 255, 255, .92); color: var(--ink); font-size: 14px; }
 .birthday-countdown .i { width: 16px; height: 16px; }
 .birthday-countdown b { font-variant-numeric: tabular-nums; }

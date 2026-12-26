@@ -738,6 +738,7 @@
   async function equipBadge(itemId, btn) {
     const sb = window.__sb;
     if (!sb || !sb.rpc) return;
+    const label = btn ? btn.textContent : "";
     if (btn) { btn.disabled = true; btn.textContent = "…"; }
     try {
       const res = await sb.rpc("rpc_shop_equip_badge", { p_item_id: itemId });
@@ -751,7 +752,7 @@
       await sync();
     } catch(e) {
       setStatus("Lỗi: " + (e.message || e));
-      if (btn) { btn.disabled = false; }
+      if (btn) { btn.disabled = false; btn.textContent = label; }
     }
   }
 
