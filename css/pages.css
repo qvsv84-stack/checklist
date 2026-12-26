@@ -1,0 +1,114 @@
+/* =========================================================
+   PAGES — khung trang, Checklist và Chấm công
+   ========================================================= */
+.page { position: fixed; z-index: 50; inset: 0 0 var(--nav-h) var(--side); display: none; overflow-y: auto; overscroll-behavior: contain; background: var(--ground); }
+.page.show { display: block; animation: fade .18s ease-out; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+.page-head { padding: calc(12px + env(safe-area-inset-top, 0px)) 0 18px; background: var(--lagoon-deep); color: #fff; }
+.page-title { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.page-title h1 { flex: 1; font-size: 24px; }
+.page-head .round-btn { background: rgba(255, 255, 255, .16); }
+.page-head .round-btn:hover { background: rgba(255, 255, 255, .28); }
+.page-head .chip-btn { background: rgba(255, 255, 255, .16); color: #fff; }
+.page-head .chip-btn:hover { background: rgba(255, 255, 255, .28); }
+.page-body { padding-top: 18px; padding-bottom: 32px; }
+.page-body h2 { margin: 26px 0 8px; font-size: 17px; }
+.page-body > h2:first-child, .admin-panel-view > h2:first-child { margin-top: 4px; }
+.tabs { display: flex; gap: 4px; margin: 14px -16px -18px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { flex: none; min-height: 48px; padding: 0 14px; border-radius: 12px 12px 0 0; color: #d3eaef; font-weight: 700; white-space: nowrap; }
+.tabs button:hover { color: #fff; }
+.tabs button.active { background: var(--ground); color: var(--lagoon-deep); }
+
+/* ---------- Checklist ---------- */
+.cl-sum p { margin-top: 6px; font-size: 22px; font-weight: 700; }
+.cl-sum b { font-size: 44px; font-weight: 800; line-height: 1.1; color: var(--gold); }
+.cl-sum span { font-size: 15px; font-weight: 500; }
+.page-head .bar { margin-top: 10px; background: rgba(255, 255, 255, .2); }
+.page-head .bar i { background: var(--gold); }
+.cl-acts { display: flex; gap: 8px; margin-top: 16px; }
+.clv6-list { display: grid; gap: 0 32px; }
+.clv6-card { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 64px; border-bottom: 1px solid var(--line); }
+.clv6-rank { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; font-weight: 700; color: var(--lagoon-deep); background: var(--lagoon-soft); }
+.clv6-rank:empty { display: none; }
+.top1 .clv6-rank, .att-top1 .att-top3-badge { background: var(--gold); color: #5a3a00; }
+.top2 .clv6-rank, .att-top2 .att-top3-badge { background: #cfd6ea; color: #2f3263; }
+.top3 .clv6-rank, .att-top3rd .att-top3-badge { background: #e8a873; color: #4d260c; }
+.clv6-info { flex: 1; min-width: 0; line-height: 1.35; }
+.clv6-info b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clv6-info span { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.clv6-pts { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); }
+.clv6-pts.pos { color: var(--work); } .clv6-pts.neg { color: var(--bad); }
+.rank-badge { flex: none; min-width: 40px; padding: 3px 7px; border-radius: 8px; font-size: 12px; font-weight: 800; text-align: center; background: var(--off-bg); color: var(--off); }
+.rank-VIP { background: var(--gold); color: #5a3a00; } .rank-SSS { background: #c22f3d; color: #fff; } .rank-SS { background: #8a3fb0; color: #fff; }
+.rank-S { background: #d8470f; color: #fff; } .rank-A { background: #1f66b5; color: #fff; }
+
+/* ---------- Chấm công ---------- */
+.att-person { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; margin-top: 6px; text-align: left; }
+.att-person:disabled { cursor: default; }
+.att-person:disabled > .i { display: none; }
+.att-person-info { flex: 1; min-width: 0; line-height: 1.35; }
+.att-person .wheel-value { display: block; font-size: 19px; font-weight: 800; overflow-wrap: anywhere; }
+#attendanceEmployeeStats { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 14px; }
+.att-stats-sep { display: none; }
+.att-stats-rank { padding: 1px 8px; border-radius: 7px; font-size: 12px; font-weight: 800; background: var(--off-bg); color: var(--off); }
+.att-month { display: flex; align-items: center; gap: 6px; }
+.att-status:empty { display: none; }
+.att-month h2 { margin: 0; font-size: clamp(15px, 4.6vw, 19px); text-align: center; white-space: nowrap; }
+.att-month .chip-btn { margin-left: auto; }
+.att-sum { display: grid; grid-template-columns: repeat(3, 1fr); margin: 14px 0; border-block: 1px solid var(--line); }
+.att-sum div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; padding: 10px 0; font-size: 14px; color: var(--muted); }
+.att-sum b { font-size: 26px; font-weight: 800; line-height: 1.2; }
+.s-work b { color: var(--work); } .s-off b { color: var(--off); } .s-leave b { color: var(--leave); }
+.att-week, .att-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.att-week { margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--muted); text-align: center; }
+.att-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: clamp(52px, 13.5vw, 72px); border-radius: 12px; background: var(--wash); line-height: 1.2; }
+button.att-day:hover { box-shadow: inset 0 0 0 2px rgba(11, 110, 127, .35); }
+.att-day-num { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.att-status { display: flex; align-items: center; min-height: 15px; font-size: 12px; font-weight: 700; }
+.att-status .i { width: 14px; height: 14px; stroke-width: 3; }
+.att-day.muted { background: none; color: #8da3ab; }
+.att-day.skeleton { animation: pulse 1.2s ease-in-out infinite alternate; }
+@keyframes pulse { to { opacity: .5; } }
+.status-work, .st.work { background: var(--work-bg); color: var(--work); }
+.status-auto { background: #eef9f2; color: #2c5f46; }
+.status-ot, .st.ot { background: var(--ot-bg); color: var(--ot); }
+.status-leave, .st.leave { background: var(--leave-bg); color: var(--leave); }
+.status-off, .st.off { background: var(--off-bg); color: var(--off); }
+.status-q, .st.q { background: var(--forgot-bg); color: var(--forgot); }
+.status-x, .st.x { background: var(--bad-bg); color: var(--bad); }
+.att-day.today { box-shadow: inset 0 0 0 2.5px var(--lagoon); }
+.att-day.multi-selected { box-shadow: inset 0 0 0 3px var(--coral); }
+.att-top3-badge { position: absolute; top: -4px; right: -3px; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50%; font-size: 11px; font-weight: 800; line-height: 1; }
+.page-body > .note { margin-top: 12px; }
+.att-footer-line { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.att-footer-line.error { color: var(--bad); font-weight: 700; }
+#attendanceSyncBtn:not(.spinning) { visibility: hidden; }
+.user-is-admin #attendanceSyncBtn { visibility: visible; }
+
+.name-list { display: grid; margin-top: 10px; }
+.name-list button { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 10px; border-radius: 12px; text-align: left; font-weight: 700; }
+.name-list button:hover { background: var(--wash); }
+.name-list [aria-current] { background: var(--gold); }
+#attendanceStatusOptions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 18px 0 10px; }
+.st { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 52px; padding: 0 8px; border-radius: 12px; background: var(--lagoon-soft); color: var(--lagoon-deep); font-weight: 700; line-height: 1.2; }
+#attendanceStatusPanel .note { margin-top: 12px; }
+#attendanceMultiBar { position: fixed; z-index: 150; left: var(--side); right: 0; bottom: var(--nav-h); display: none; padding: 12px 16px; background: #fff; border-top: 1px solid var(--line); box-shadow: 0 -10px 24px -12px rgba(6, 32, 42, .3); }
+#attendanceMultiBar.show { display: block; }
+.page:has(.multi-selected) .page-body { padding-bottom: 170px; }
+.multi-top { display: flex; align-items: center; justify-content: space-between; max-width: 948px; margin: 0 auto 8px; }
+.multi-acts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 948px; margin: 0 auto; }
+.multi-acts .st { min-height: 44px; font-size: 14px; }
+
+@media (max-width: 359px) {
+  .att-month { gap: 2px; } .att-month .chip-btn { padding: 0 10px; font-size: 13px; }
+  .att-sum div { display: block; } .att-sum b { display: block; }
+}
+@media (min-width: 700px) {
+  .clv6-list { grid-template-columns: 1fr 1fr; }
+  .multi-acts { grid-template-columns: repeat(6, 1fr); }
+}
+@media (min-width: 960px) {
+  .wrap { padding-left: 32px; padding-right: 32px; } .page-head { padding-top: 24px; }
+  .tabs { margin-inline: 0; padding: 0; }
+}

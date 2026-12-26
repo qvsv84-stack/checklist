@@ -15,7 +15,7 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 input,select{font-family:inherit}
 .shell{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:16px 18px 46px}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 18px;margin-bottom:18px;background:rgba(255,255,255,.72);backdrop-filter:blur(14px);border:1px solid rgba(167,139,250,.22);border-radius:22px}
-.brand{display:flex;align-items:center;gap:10px;font-family:'Baloo 2',cursive;font-weight:800;font-size:22px}
+.brand{display:flex;align-items:center;gap:10px;font-family:'Be Vietnam Pro',sans-serif;font-weight:800;font-size:22px}
 .badge{font-size:10px;font-weight:900;padding:4px 9px;border-radius:999px;color:#fff;background:linear-gradient(135deg,#ff6fae,#a78bfa)}
 .top-actions{display:flex;align-items:center;gap:8px}
 .icon-btn{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;font-size:18px;background:rgba(255,255,255,.9);border:1px solid rgba(167,139,250,.24)}
@@ -26,7 +26,7 @@ input,select{font-family:inherit}
 .btn-ghost{background:rgba(255,255,255,.85);color:#6b5b85;border:1px solid rgba(167,139,250,.28)}
 .btn-lg{padding:16px 30px;font-size:17px;width:100%}
 .setup{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
-.hero{text-align:center;padding:26px 18px 8px}.hero h1{margin:0 0 8px;font-family:'Baloo 2',cursive;font-size:32px;color:#a78bfa}
+.hero{text-align:center;padding:26px 18px 8px}.hero h1{margin:0 0 8px;font-family:'Be Vietnam Pro',sans-serif;font-size:32px;color:#a78bfa}
 .field{display:flex;flex-direction:column;gap:10px}.field>label{font-size:13px;font-weight:800;color:#8a7aa6;text-transform:uppercase}
 .play-mode-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .play-card{display:flex;flex-direction:column;align-items:center;padding:18px 12px;border-radius:18px;background:#fff;border:2px solid rgba(167,139,250,.16);cursor:pointer}

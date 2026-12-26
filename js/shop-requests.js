@@ -47,29 +47,16 @@
         + d.getMinutes().toString().padStart(2,"0");
     } catch(_) { return ""; }
   }
-  function avatarUrl(name) {
-    try {
-      if (typeof window.getAvatarUrl === "function") return window.getAvatarUrl(name) || "";
-      if (window.SRank && typeof window.SRank.getAvatarUrl === "function") {
-        return window.SRank.getAvatarUrl(name) || "";
-      }
-    } catch(_){}
-    return "";
-  }
-  function initialOf(name) {
-    const s = String(name || "").trim();
-    return s ? s.slice(0, 1).toUpperCase() : "?";
-  }
   function actionLabel(type) {
-    if (type === "phone") return "📱 Nhập SĐT";
-    if (type === "shipping") return "📦 Giao hàng";
-    if (type === "none") return "✅ Xác nhận";
+    if (type === "phone") return "Nhập số điện thoại";
+    if (type === "shipping") return "Giao hàng";
+    if (type === "none") return "Xác nhận";
     return type || "";
   }
   function statusLabel(s) {
-    if (s === "pending") return "⏳ Chờ duyệt";
-    if (s === "approved") return "✅ Đã duyệt";
-    if (s === "rejected") return "❌ Từ chối";
+    if (s === "pending") return "Chờ duyệt";
+    if (s === "approved") return "Đã duyệt";
+    if (s === "rejected") return "Từ chối";
     return s;
   }
 
@@ -106,7 +93,7 @@
     if (!formData || typeof formData !== "object") return "";
     const rows = [];
     if (formData.name) rows.push(["Tên", formData.name]);
-    if (formData.phone) rows.push(["SĐT", formData.phone]);
+    if (formData.phone) rows.push(["Điện thoại", formData.phone]);
     if (formData.address) rows.push(["Địa chỉ", formData.address]);
     if (formData.note) rows.push(["Ghi chú", formData.note]);
     if (!rows.length) return "";
@@ -135,8 +122,7 @@
 
     const pending = _requests.filter(r => r.status === "pending").length;
     if (stats) {
-      stats.innerHTML = '<span>📬 Tổng: ' + _requests.length + '</span>'
-        + '<span>⏳ Chờ: ' + pending + '</span>';
+      stats.textContent = _requests.length + ' yêu cầu, ' + pending + ' đang chờ duyệt';
     }
 
     box.innerHTML = "";
@@ -144,14 +130,9 @@
       const el = document.createElement("div");
       el.className = "admin-request-item admin-request-" + r.status;
 
-      const url = avatarUrl(r.user_display_name || "");
-      const avHtml = url
-        ? '<img src="' + escapeHtml(url) + '" alt="" onerror="this.style.display=\'none\';this.nextElementSibling.classList.add(\'show\');"><span class="admin-request-av-fb">' + escapeHtml(initialOf(r.user_display_name)) + '</span>'
-        : '<span class="admin-request-av-fb show">' + escapeHtml(initialOf(r.user_display_name)) + '</span>';
-
       const imgHtml = r.item_image_url
         ? '<img src="' + escapeHtml(r.item_image_url) + '" alt="">'
-        : '<span>🎁</span>';
+        : UI.icon('gift');
 
       const formHtml = buildFormDataHtml(r.form_data, r.action_type);
 
@@ -162,8 +143,8 @@
             +   '<span>Hoàn điểm nếu từ chối</span>'
             + '</label>'
             + '<div class="sr-action-btns">'
-            +   '<button class="sr-btn sr-btn-approve" data-action="approve" data-id="' + escapeHtml(r.id) + '" type="button">✅ Duyệt</button>'
-            +   '<button class="sr-btn sr-btn-reject" data-action="reject" data-id="' + escapeHtml(r.id) + '" type="button">❌ Từ chối</button>'
+            +   '<button class="btn btn-main" data-action="approve" data-id="' + escapeHtml(r.id) + '" type="button">Duyệt</button>'
+            +   '<button class="btn btn-danger-soft" data-action="reject" data-id="' + escapeHtml(r.id) + '" type="button">Từ chối</button>'
             + '</div>'
           + '</div>'
         : '';
@@ -174,7 +155,7 @@
 
       el.innerHTML =
         '<div class="admin-request-head">'
-        +   '<div class="admin-request-av">' + avHtml + '</div>'
+        +   UI.avatarHTML(r.user_display_name || '')
         +   '<div class="admin-request-info">'
         +     '<div class="admin-request-user">' + escapeHtml(r.user_display_name || r.user_email || "?") + '</div>'
         +     '<div class="admin-request-time">' + fmtDate(r.created_at) + '</div>'
@@ -186,8 +167,7 @@
         +   '<div class="admin-request-item-info">'
         +     '<div class="admin-request-item-name">' + escapeHtml(r.item_name || "") + '</div>'
         +     '<div class="admin-request-item-meta">'
-        +       actionLabel(r.action_type)
-        +       + (r.item_cost ? ' · ' + Number(r.item_cost).toLocaleString("vi-VN") + 'đ' : '')
+        +       [actionLabel(r.action_type), r.item_cost ? Number(r.item_cost).toLocaleString("vi-VN") + 'đ' : ''].filter(Boolean).join(', ')
         +     '</div>'
         +   '</div>'
         + '</div>'
@@ -222,17 +202,13 @@
 
     const isApprove = action === "approve";
 
-    let note = "";
-    if (isApprove) {
-      note = prompt("Ghi chú cho user (không bắt buộc):", "") || "";
-    } else {
-      const reason = prompt(
-        "Lý do từ chối" + (refund ? " (sẽ hoàn điểm)" : " (không hoàn điểm)") + ":",
-        ""
-      );
-      if (reason === null) return;
-      note = reason;
-    }
+    const note = await UI.prompt(isApprove ? "Duyệt yêu cầu này?" : "Từ chối yêu cầu này?", {
+      label: isApprove ? "Ghi chú cho người đổi (không bắt buộc)" : "Lý do từ chối", rows: 2, maxlength: 500
+    }, {
+      text: isApprove ? "" : refund ? "Điểm sẽ được hoàn lại." : "Điểm sẽ không được hoàn lại.",
+      ok: isApprove ? "Duyệt" : "Từ chối", danger: !isApprove
+    });
+    if (note === null) return;
 
     try {
       const res = await sb.rpc("rpc_admin_shop_review_request", {

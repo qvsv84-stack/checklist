@@ -44,27 +44,14 @@
      1. DOM REFS
      ═══════════════════════════════════════════════════════ */
   const els = {
-    space: $('space'),
     question: $('question'),
-    hint: $('hint'),
-    checklistPanel: $('checklistPanel'),
-    checklistScroll: $('checklistScroll'),
-    checklistBody: document.querySelector('#checklist tbody'),
-    status: $('status'),
-    syncBtn: $('syncBtn'),
+    checklistPanel: $('clV6Page'),
     homeBtn: $('homeBtn'),
-    checklistBtn: $('checklistBtn'),
     adminBtn: $('adminBtn'),
-    captureBtn: $('captureBtn'),
     adminPage: $('adminPage'),
     adminPageBack: $('adminPageBack'),
-    adminPageLogout: $('adminPageLogout'),
     adminChecklistSearch: $('adminChecklistSearch'),
     adminChecklistStats: $('adminChecklistStats'),
-    adminStatTotal: $('adminStatTotal'),
-    adminStatChecked: $('adminStatChecked'),
-    adminStatUnchecked: $('adminStatUnchecked'),
-    adminStatTop3: $('adminStatTop3'),
     adminTabs: [...document.querySelectorAll('.admin-tab')],
     adminViews: [...document.querySelectorAll('.admin-panel-view')],
     adminFilterBtns: [...document.querySelectorAll('.admin-filter-btn')],
@@ -158,6 +145,7 @@
       list.forEach(it => {
         if (it && it.name && it.url) _avatarCache.set(String(it.name).trim(), String(it.url));
       });
+      window.dispatchEvent(new Event('avatarsLoaded'));
       return list.length > 0;
     } catch (e) {
       console.warn('[AV] load failed', e && e.message);
@@ -199,15 +187,8 @@
     return 'info';
   };
 
-  let _statusTimer = null;
   function setStatus(t) {
     const text = String(t || '').trim();
-    if (els.status) {
-      els.status.textContent = text;
-      els.status.classList.add('show');
-      clearTimeout(_statusTimer);
-      _statusTimer = setTimeout(() => els.status.classList.remove('show'), 1400);
-    }
     if (text && !isRoutineMessage(text)) Toast.show(text, { type: inferToastType(text) });
   }
 
@@ -333,10 +314,8 @@
     times = names.map(() => '');
     stateDay = newDay;
     cacheSave(true);
-    try { window.ChecklistView?._resetSignature?.(); } catch (_) {}
-    try { S.callbacks.renderChecklist?.(true); } catch (_) {}
+        try { S.callbacks.renderChecklist?.(true); } catch (_) {}
     try { S.callbacks.renderAdminChecklist?.(); } catch (_) {}
-    try { S.callbacks.renderAdminStats?.(); } catch (_) {}
     if (!els.checklistPanel.classList.contains('show')) {
       try { S.callbacks.renderLanding?.(true); } catch (_) {}
     }
@@ -362,8 +341,6 @@
     try {
       if (!names.length && cacheLoad()) {
         S.callbacks.renderChecklist?.();
-      } else if (!names.length && els.checklistPanel.classList.contains('show')) {
-        S.callbacks.renderChecklistSkeleton?.();
       }
 
       const r = await window.__srankApi('getData', { _ts: Date.now() }, TIMEOUT.SLOW);
@@ -442,13 +419,11 @@
       cacheSave();
       S.callbacks.renderChecklist?.(true);
       if (els.adminPage.classList.contains('show')) S.callbacks.renderAdminChecklist?.();
-      if (els.hint) els.hint.textContent = 'Chạm vào câu hỏi';
       setStatus(force ? 'Đã cập nhật ✓' : 'Đã đồng bộ ✓');
       S.callbacks.maybeRenderLanding?.();
       if (newlyChecked.length) window.ChecklistView?.notify?.(newlyChecked);
       return true;
     } catch (e) {
-      if (showError && !names.length && els.hint) els.hint.textContent = 'Không tải được dữ liệu';
       if (names.length) setStatus('Đang dùng dữ liệu đã lưu');
       return false;
     } finally {
@@ -551,117 +526,6 @@
   };
 
   /* ═══════════════════════════════════════════════════════
-     12. CAPTURE CHECKLIST
-     ═══════════════════════════════════════════════════════ */
-  let html2canvasPromise = null;
-  function ensureHtml2Canvas() {
-    if (typeof html2canvas === 'function') return Promise.resolve();
-    if (html2canvasPromise) return html2canvasPromise;
-    html2canvasPromise = new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
-      s.onload = resolve;
-      s.onerror = () => reject(new Error('Không tải được công cụ chụp'));
-      document.head.appendChild(s);
-    });
-    return html2canvasPromise;
-  }
-
-  function showCapturePreview(imageUrl, blob, previewTitle = '📸 Checklist đã chụp', filename = 'checklist-dao-meo.png', previewHint = 'Chrome / Cốc Cốc: bấm Lưu ảnh hoặc nhấn giữ vào ảnh để lưu.') {
-    document.getElementById('capturePreview')?.remove();
-    const overlay = document.createElement('div');
-    overlay.id = 'capturePreview';
-    overlay.innerHTML = `<div class="capturePreviewBox"><div class="capturePreviewTitle"></div><div class="capturePreviewImageWrap"><img id="capturePreviewImage" src="${imageUrl}" alt="Checklist"></div><div class="capturePreviewHint"></div><div class="capturePreviewActions"><button type="button" id="captureShareBtn">↗ Chia sẻ</button><a id="captureDownloadBtn" href="${imageUrl}" download="checklist-dao-meo.png">↓ Lưu ảnh</a><button type="button" id="captureCloseBtn">Đóng</button></div></div>`;
-    overlay.querySelector('.capturePreviewTitle').textContent = previewTitle;
-    overlay.querySelector('.capturePreviewHint').textContent = previewHint;
-    overlay.querySelector('#captureDownloadBtn').download = filename;
-    document.body.appendChild(overlay);
-
-    const cleanup = () => {
-      overlay.remove();
-      try { URL.revokeObjectURL(imageUrl); } catch (_) {}
-    };
-    overlay.querySelector('#captureCloseBtn').addEventListener('click', cleanup);
-    overlay.addEventListener('click', e => { if (e.target === overlay) cleanup(); });
-    overlay.querySelector('#captureDownloadBtn').addEventListener('click', () => setStatus('Đang lưu ảnh…'));
-    overlay.querySelector('#captureShareBtn').addEventListener('click', async () => {
-      const btn = overlay.querySelector('#captureShareBtn');
-      btn.disabled = true;
-      btn.textContent = '⏳ Đang mở…';
-      try {
-        const file = new File([blob], filename, { type: 'image/png' });
-        if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-          await navigator.share({ files: [file], title: 'Checklist Đảo Mèo', text: 'Checklist nhiệm vụ' });
-          setStatus('Đã mở chia sẻ ✓');
-        } else {
-          setStatus('Trình duyệt chưa hỗ trợ chia sẻ file. Hãy bấm Lưu ảnh.');
-        }
-      } catch (err) {
-        if (String(err?.name || '') !== 'AbortError') {
-          console.error(err);
-          setStatus('Không thể mở chia sẻ');
-        }
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '↗ Chia sẻ';
-      }
-    });
-  }
-
-  async function captureChecklist() {
-    if (!els.checklistPanel.classList.contains('show')) return;
-    els.captureBtn.disabled = true;
-    const oldText = els.captureBtn.textContent;
-    els.captureBtn.textContent = '⏳ Đang tải công cụ…';
-    try { await ensureHtml2Canvas(); }
-    catch (e) {
-      setStatus(e.message);
-      els.captureBtn.disabled = false;
-      els.captureBtn.textContent = oldText;
-      return;
-    }
-    els.captureBtn.textContent = '⏳ Đang tạo ảnh…';
-
-    const clone = els.checklistPanel.cloneNode(true);
-    clone.id = 'checklistCaptureTemp';
-    clone.querySelector('#checklistActions')?.remove();
-    clone.style.cssText = `position:absolute!important;left:-100000px!important;top:0!important;width:${Math.min(window.innerWidth * 0.9, 460)}px!important;max-height:none!important;height:auto!important;transform:none!important;opacity:1!important;visibility:visible!important;pointer-events:none!important;background:linear-gradient(145deg,#ffffff,#f4faf3 55%,#edf6eb)!important;padding:22px!important;border-radius:26px!important;border:1px solid #cbdcc9!important;box-shadow:0 16px 45px rgba(53,91,61,.12)!important;overflow:visible!important;`;
-    const scroll = clone.querySelector('#checklistScroll');
-    if (scroll) {
-      scroll.style.maxHeight = 'none';
-      scroll.style.height = 'auto';
-      scroll.style.overflow = 'visible';
-    }
-    document.body.appendChild(clone);
-
-    let imageUrl = null;
-    try {
-      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const canvas = await html2canvas(clone, {
-        backgroundColor: null,
-        scale: Math.min(3, Math.max(2, window.devicePixelRatio || 2)),
-        useCORS: true, allowTaint: false, logging: false, imageTimeout: 10000,
-        width: clone.offsetWidth, height: clone.scrollHeight,
-        windowWidth: clone.offsetWidth, windowHeight: clone.scrollHeight
-      });
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png', 1));
-      if (!blob) throw new Error('Không tạo được ảnh');
-      imageUrl = URL.createObjectURL(blob);
-      showCapturePreview(imageUrl, blob);
-      setStatus('Đã tạo ảnh checklist ✓');
-    } catch (err) {
-      console.error(err);
-      setStatus('Chụp checklist thất bại');
-      if (imageUrl) { URL.revokeObjectURL(imageUrl); imageUrl = null; }
-    } finally {
-      clone.remove();
-      els.captureBtn.disabled = false;
-      els.captureBtn.textContent = oldText;
-    }
-  }
-  els.captureBtn?.addEventListener('click', captureChecklist);
-
-  /* ═══════════════════════════════════════════════════════
      13. ADMIN LONG-PRESS RENAME
      ═══════════════════════════════════════════════════════ */
   const LP_DURATION = 600;
@@ -677,10 +541,9 @@
     const rawName = String(name || '').trim();
     if (!rawName) return;
     const cur = (window.DN ? window.DN(rawName) : rawName) || rawName;
-    const next = prompt(
-      `Đổi tên hiển thị cho "${rawName}"\n(hiện tại: "${cur}")\n\nTối đa 40 ký tự:`,
-      cur === rawName ? '' : cur
-    );
+    const next = await UI.prompt('Đổi tên hiển thị', {
+      label: `Tên mới cho ${cur}`, value: cur === rawName ? '' : cur, maxlength: 40, hint: 'Tối đa 40 ký tự, mọi người đều thấy'
+    }, { ok: 'Lưu tên' });
     if (next === null) return;
     const val = String(next).trim();
     if (!val) { setStatus('Tên không được rỗng'); return; }
@@ -712,11 +575,9 @@
 
       try { window.dispatchEvent(new CustomEvent('displayNameUpdated')); } catch (_) {}
       setStatus(`Đã đổi thành "${val}" ✓`);
-      try { Toast.show(`Đổi tên: ${rawName} → ${val}`, { type: 'success', duration: 3000 }); } catch (_) {}
     } catch (e) {
       const msg = String(e?.message || e || 'Lỗi');
       setStatus('Lỗi: ' + msg);
-      try { Toast.show('Lỗi đổi tên: ' + msg, { type: 'error', duration: 4000 }); } catch (_) {}
     }
   }
 
@@ -769,28 +630,13 @@
     loadData(false, true);
   });
 
-  els.syncBtn?.addEventListener('click', () => {
-    lastAutoSyncAt = Date.now();
-    loadData(true, true);
-  });
-
   els.adminBtn?.addEventListener('click', () => {
     if (AdminSession.isValid()) S.callbacks.openAdmin?.();
     else setStatus('Bạn không có quyền admin');
   });
   els.adminPageBack?.addEventListener('click', () => S.callbacks.closeAdmin?.());
-  els.adminPageLogout?.addEventListener('click', () => {
-    if (confirm('Đăng xuất khỏi Admin?')) {
-      AdminSession.clear();
-      S.callbacks.closeAdmin?.();
-      setStatus('Đã đăng xuất admin');
-    }
-  });
-
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    const capturePreview = document.getElementById('capturePreview');
-    if (capturePreview) { capturePreview.remove(); e.preventDefault(); return; }
     if (els.checklistPanel.classList.contains('show')) { window.__clV6?.close?.(); e.preventDefault(); return; }
     if (els.adminPage.classList.contains('show')) { S.callbacks.closeAdmin?.(); e.preventDefault(); return; }
     if (document.getElementById('shopPage')?.classList.contains('show')) {
@@ -896,8 +742,6 @@
     rankClient: v => Store.rankClient ? Store.rankClient(v) : v,
     normalizeServerRank,
     setStatus,
-    ensureHtml2Canvas,
-    showCapturePreview,
     syncQuickTools,
     getAvatarUrl,
     onTopOpen: () => { try { S.callbacks.closeAdmin?.(); } catch (_) {} window.__clV6?.close?.(); },
@@ -959,7 +803,6 @@
     if (cacheLoad()) {
       initialSheetLoaded = true;
       S.callbacks.renderChecklist?.(true);
-      if (els.hint) els.hint.textContent = names.length ? 'Chạm vào câu hỏi' : 'Đang tải dữ liệu…';
       setStatus('Đã tải dữ liệu lưu ✓');
       _loadDataPromise = loadData(false, true);
     } else {
@@ -996,14 +839,7 @@
           S.callbacks.renderLanding?.();
         }
       }
-      if (!els.checklistPanel.classList.contains('show')) {
-        if (_cachedLocked) {
-          if (els.hint && els.hint.textContent !== '') els.hint.textContent = '';
-        } else if (names.length && els.hint && els.hint.textContent !== 'Chạm vào câu hỏi') {
-          els.hint.textContent = 'Chạm vào câu hỏi';
-        }
-      }
-    }, 1000);
+    }, 5000);
 
     restartAutoSync();
 
@@ -1011,7 +847,6 @@
       try { S.callbacks.renderLanding?.(true); } catch (_) {}
       try { S.callbacks.renderChecklist?.(true); } catch (_) {}
       try { S.callbacks.renderAdminChecklist?.(); } catch (_) {}
-      try { S.callbacks.renderAdminStats?.(); } catch (_) {}
     });
 
     window.addEventListener('avatarUpdated', () => {

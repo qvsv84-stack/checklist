@@ -7,7 +7,6 @@
    API:
      Toast.show(text, options)   -> HTMLElement | null
        options.type: 'info' | 'success' | 'error' | 'warning' | 'person'
-       options.icon: string (override icon mặc định)
        options.duration: number (ms, min 1200)
        options.dedup: boolean (default true, chống spam)
      Toast.dismiss(el)           -> void
@@ -17,15 +16,12 @@
      - Tối đa 3 toast hiển thị
      - Auto-dismiss sau duration (default 1800ms)
      - Click để dismiss ngay
-     - Có progress bar animation
      - aria-live="polite" cho screen reader
 
    YÊU CẦU:
      - Load SAU config.js, TRƯỚC main.js (vì main.js dùng Toast
        trong setStatus()).
-     - Cần CSS: #toastContainer, .toast, .toast-icon, .toast-text,
-       .toast-progress, @keyframes toast-in / toast-out
-       (đã có trong css/main.css).
+     - Cần CSS #toastContainer, .toast trong css/base.css và UI.icon (js/ui.js).
    ========================================================= */
 (function () {
   "use strict";
@@ -46,13 +42,7 @@
     return container;
   }
 
-  function iconFor(type) {
-    if (type === "success") return "✓";
-    if (type === "error")   return "⚠";
-    if (type === "warning") return "!";
-    if (type === "person")  return "🌸";
-    return "i";
-  }
+  const ICONS = { success: "check", error: "x", person: "user" };
 
   function dismiss(el) {
     if (!el || !el.parentNode) return;
@@ -65,8 +55,7 @@
     options = options || {};
     const type = options.type || "info";
     const duration = Math.max(1200, options.duration || 1800);
-    const icon = options.icon || iconFor(type);
-    const msg = String(text || "").trim();
+    const msg = String(text || "").replace(/\s*✓$/, "").trim();
     if (!msg) return null;
 
     // Dedup theo text
@@ -101,21 +90,17 @@
 
     const el = document.createElement("div");
     el.className = "toast " + type;
-    el.style.setProperty("--duration", duration + "ms");
     el.setAttribute("role", type === "error" ? "alert" : "status");
 
     const iconEl = document.createElement("div");
     iconEl.className = "toast-icon";
-    iconEl.textContent = icon;
+    iconEl.innerHTML = UI.icon(ICONS[type] || "clock");
 
     const textEl = document.createElement("div");
     textEl.className = "toast-text";
     textEl.textContent = msg;
 
-    const progressEl = document.createElement("div");
-    progressEl.className = "toast-progress";
-
-    el.append(iconEl, textEl, progressEl);
+    el.append(iconEl, textEl);
     el.addEventListener("click", function () { dismiss(el); }, { once: true });
     c.appendChild(el);
 

@@ -2,14 +2,6 @@
    ATTENDANCE COURT — Hoàng tộc Mèo (podium top 3 check sớm) v3.0
    Đi cùng js/attendance-court.js
    ========================================================= */
-.ac-court-wrap { display: block; margin: 8px auto 20px; padding: 0 8px; max-width: 640px; }
-
-.ac-court-title {
-  text-align: center; font-size: 10.5px; font-weight: 900;
-  letter-spacing: .22em; text-transform: uppercase; color: #8fa89a;
-  margin: 0 0 14px;
-}
-
 /* ---------- PODIUM ---------- */
 .ac-podium {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr) minmax(0, 1fr);
@@ -18,7 +10,7 @@
 }
 .ac-podium::after {
   content: ''; position: absolute; bottom: 4px; left: 2%; right: 2%; height: 22px; z-index: 0;
-  background: radial-gradient(ellipse at center, rgba(70, 96, 60, .32), transparent 68%);
+  background: radial-gradient(ellipse at center, rgba(120, 76, 20, .4), transparent 68%);
   pointer-events: none;
 }
 .ac-slot { min-width: 0; position: relative; z-index: 1; }
@@ -120,8 +112,9 @@
 .ac-slot-2 > * { animation: acPop .6s cubic-bezier(.34,1.56,.64,1) .2s both; }
 .ac-slot-3 > * { animation: acPop .6s cubic-bezier(.34,1.56,.64,1) .32s both; }
 
-/* ---------- TRỐNG ---------- */
-.ac-empty { text-align: center; padding: 22px 12px; color: #a8b8b0; font-size: 12px; font-style: italic; }
+/* ---------- BỤC CÒN TRỐNG ---------- */
+.ac-char-vacant .ac-plinth { --top: #fff; --face1: #eaf1f3; --face2: #cddade; --ink: #43606b; --edge: #7d97a1; }
+.ac-vacant-2 .ac-plinth { min-height: 70px; } .ac-vacant-3 .ac-plinth { min-height: 60px; }
 
 /* ---------- TABLET+ ---------- */
 @media (min-width: 480px) {
@@ -136,8 +129,7 @@
 
 /* Màn hình thấp (điện thoại nằm ngang): thu nhỏ podium */
 @media (max-height: 520px) {
-  .ac-podium,
-  html body #question .landing-court > .ac-podium { max-width: 260px !important; align-self: center !important; }
+  .ac-podium { max-width: 260px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
