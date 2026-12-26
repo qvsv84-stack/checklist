@@ -1,0 +1,27 @@
+{
+  "name": "cotyphu",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "engine",
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:server": "node --watch server/src/main.ts",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "start": "node server/src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"engine/test/*.test.ts\" \"server/test/*.test.ts\"",
+    "e2e": "node e2e/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}
