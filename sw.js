@@ -1,6 +1,6 @@
 /* =========================================================
    SERVICE WORKER — Đảo Mèo / S Rank
-   Version: v1.6 — Thêm 4 file view modules mới vào precache
+   Version: v1.7 — Precache podium + hiệu ứng chấm công mới
    ---------------------------------------------------------
    v1.6 CHANGES:
    - Thêm 4 file mới vào PRECACHE_URLS:
@@ -16,7 +16,7 @@
    ========================================================= */
 "use strict";
 
-const SW_VERSION = "v1.6";
+const SW_VERSION = "v1.7";
 const CACHE_NAME = `srank-cache-${SW_VERSION}`;
 const RUNTIME_CACHE = `srank-runtime-${SW_VERSION}`;
 
@@ -35,6 +35,8 @@ const PRECACHE_URLS = [
 
   "/css/main.css",
   "/css/menu.css",
+  "/css/attendance-court.css",  // 🆕 v1.7
+  "/css/checkin-fx.css",        // 🆕 v1.7
 
   // "/js/config.js",           ← KHÔNG precache (network-first, xem v1.5)
   "/js/role.js",                 // 🆕 v1.6
@@ -56,6 +58,7 @@ const PRECACHE_URLS = [
   "/js/checklist-bridge.js",
   "/js/attendance.js",
   "/js/attendance-top3.js",
+  "/js/attendance-court.js",     // 🆕 v1.7
   "/js/realtime.js",
   "/js/menu.js"
 ];
