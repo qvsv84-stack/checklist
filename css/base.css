@@ -138,7 +138,7 @@ time, .num { font-variant-numeric: tabular-nums; }
 #menuLoginBtn { margin-top: 16px; }
 .sheet h3 { margin: 22px 0 10px; font-size: 15px; }
 .game-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.game { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 92px; padding: 12px; border-radius: var(--r); color: #fff; font-size: 14px; font-weight: 700; text-align: left; line-height: 1.25; transition: transform .2s var(--ease); }
+.game { display: flex; text-decoration: none; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 92px; padding: 12px; border-radius: var(--r); color: #fff; font-size: 14px; font-weight: 700; text-align: left; line-height: 1.25; transition: transform .2s var(--ease); }
 .game:hover { transform: translateY(-2px); }
 .game .i { width: 28px; height: 28px; }
 .g-snake { background: var(--moss); } .g-mono { background: var(--seal); } .g-card { background: var(--moss-deep); }
