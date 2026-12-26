@@ -1,0 +1,116 @@
+/* =========================================================
+   CHECKIN FX — hiệu ứng khi bấm "Chấm công" (js/cta-morph.js v4)
+   ========================================================= */
+.ckfx-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 100003; pointer-events: none; }
+
+/* ---------- Đồng xu dấu chân ---------- */
+.ckfx-coin {
+  position: fixed; z-index: 100002; width: 64px; height: 64px;
+  display: grid; place-items: center; pointer-events: none; will-change: transform;
+}
+.ckfx-coin-face {
+  flex: none; width: 64px; height: 64px; border-radius: 999px; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 25%, #8ff0b8, #35b877 45%, #1d8a55);
+  border: 3px solid #eafff2;
+  box-shadow: 0 0 0 3px rgba(53, 184, 119, .35), 0 0 26px rgba(53, 184, 119, .65), 0 10px 20px -8px rgba(10, 70, 40, .6);
+}
+.ckfx-coin-face svg { width: 38px; height: 38px; fill: #fff; }
+.ckfx-spin svg { animation: ckfxSpin .8s .3s cubic-bezier(.5, 0, .5, 1) infinite; }
+@keyframes ckfxSpin { from { transform: rotateY(0); } to { transform: rotateY(360deg); } }
+
+/* ---------- Vòng sóng ---------- */
+.ckfx-ring {
+  position: fixed; z-index: 100002; width: 190px; height: 190px; border-radius: 50%;
+  border: 5px solid #5fe0a0; pointer-events: none;
+}
+.ckfx-ring-big { width: 520px; height: 170px; border-color: #fff; border-width: 7px; }
+
+/* ---------- Màn chúc mừng ---------- */
+.ckfx {
+  --glow: 255, 205, 70; --title: #ffd84d; --title2: #ff9f1c; --ink: #6b3a05;
+  position: fixed; inset: 0; z-index: 100000; overflow: hidden; cursor: pointer;
+  display: grid; place-items: center; color: #fff; text-align: center;
+  -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+}
+.ckfx-r2 { --glow: 160, 172, 255; --title: #ffffff; --title2: #aeb8ff; --ink: #2f3263; }
+.ckfx-r3 { --glow: 255, 170, 100; --title: #ffd9ad; --title2: #f08c3e; --ink: #4d260c; }
+
+.ckfx-bg {
+  position: absolute; inset: 0; animation: ckfxFade .28s ease-out both;
+  background: radial-gradient(circle at 50% 50%, rgba(var(--glow), .5), transparent 55%), rgba(22, 20, 44, .9);
+}
+.ckfx-rays {
+  position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax;
+  background: repeating-conic-gradient(rgba(var(--glow), .3) 0 9deg, transparent 9deg 22.5deg);
+  -webkit-mask-image: radial-gradient(circle, #000 6%, transparent 46%);
+  mask-image: radial-gradient(circle, #000 6%, transparent 46%);
+  animation: ckfxFade .5s .35s ease-out both, ckfxTurn 26s linear infinite;
+}
+@keyframes ckfxTurn { to { transform: rotate(360deg); } }
+@keyframes ckfxFade { from { opacity: 0; } to { opacity: 1; } }
+
+.ckfx-stage {
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  width: min(92vw, 460px); padding-bottom: 12px;
+}
+.ckfx-headline { font-size: clamp(14px, 4.2vw, 18px); font-weight: 900; }
+.ckfx-rank {
+  font-size: clamp(50px, 17vw, 84px); font-weight: 950; line-height: 1.12; letter-spacing: -.02em;
+  background: linear-gradient(180deg, #fff 12%, var(--title) 48%, var(--title2)); color: transparent;
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 4px 0 rgba(30, 14, 0, .55));
+}
+.ckfx-top { animation: ckfxStamp .5s .62s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes ckfxStamp { from { transform: scale(2.1); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.ckfx-hero-wrap { position: relative; width: min(62vw, 270px, 40vh); margin: 18px 0 14px; }
+.ckfx-hero { position: relative; z-index: 1; transform-origin: 50% 96%; will-change: transform; }
+.ckfx-floor {
+  position: absolute; left: -14%; right: -14%; bottom: -5%; height: 17%; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(var(--glow), .95), rgba(var(--glow), .3) 48%, transparent 70%);
+  animation: ckfxFade .4s .5s both;
+}
+
+.ckfx-bottom { animation: ckfxRise .5s .85s cubic-bezier(.2, 1.2, .4, 1) both; max-width: 100%; }
+@keyframes ckfxRise { from { transform: translateY(26px) scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+.ckfx-name {
+  display: inline-block; max-width: 100%; padding: 9px 26px; border-radius: 14px;
+  font-size: clamp(19px, 6vw, 27px); font-weight: 950; line-height: 1.2; overflow-wrap: anywhere;
+  color: var(--ink); background: linear-gradient(180deg, #fff, var(--title));
+  box-shadow: 0 5px 0 var(--title2), 0 16px 26px -10px rgba(0, 0, 0, .55);
+}
+.ckfx-meta { margin-top: 15px; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.ckfx-hint {
+  position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  font-size: 12.5px; font-weight: 700; opacity: .8; animation: ckfxHint .4s 1.5s both;
+}
+@keyframes ckfxHint { from { opacity: 0; } to { opacity: .8; } }
+
+/* Nhân vật bay về bục: phần còn lại mờ đi */
+.ckfx-leaving { pointer-events: none; }
+.ckfx-leaving > .ckfx-bg, .ckfx-leaving > .ckfx-rays, .ckfx-leaving > .ckfx-hint,
+.ckfx-leaving .ckfx-top, .ckfx-leaving .ckfx-bottom, .ckfx-leaving .ckfx-floor {
+  animation: ckfxOut .38s ease-in both;
+}
+@keyframes ckfxOut { to { opacity: 0; } }
+
+.ckfx-calm * { animation: none !important; }
+.ckfx-calm { animation: ckfxFade .25s both; }
+
+/* ---------- Thẻ hạng 4+ khi đồng xu hạ cánh ---------- */
+.ckfx-landed { animation: ckfxLanded .62s ease-in-out 2; }
+@keyframes ckfxLanded {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(53, 184, 119, 0); }
+  45% { transform: scale(1.06); box-shadow: 0 0 0 3px rgba(53, 184, 119, .7), 0 0 22px rgba(53, 184, 119, .5); }
+}
+
+/* Màn hình thấp (điện thoại nằm ngang) */
+@media (max-height: 520px) {
+  .ckfx-rank { font-size: 40px; }
+  .ckfx-hint { display: none; }
+  .ckfx-hero-wrap { margin: 2px 0 8px; }
+  .ckfx-meta { margin-top: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ckfx-spin svg, .ckfx-landed { animation: none; }
+}
