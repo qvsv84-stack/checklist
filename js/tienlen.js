@@ -395,7 +395,7 @@ button.big{background:#e0b04a;color:#2a1f08;font-weight:700}button.ghost{border-
 button:disabled{opacity:.35}
 input{font:inherit;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #ffffff40;background:#0a2c24;color:inherit;text-transform:uppercase;width:130px}
 .pg{max-width:460px;margin:0 auto;padding:20px 16px;display:grid;gap:12px}
-h1{margin:0;font:700 28px Georgia,serif}h2{margin:8px 0 0;font:700 17px Georgia,serif}.sub{margin:0;opacity:.7}
+h1{margin:0;font:700 28px 'Be Vietnam Pro',sans-serif}h2{margin:8px 0 0;font:700 17px 'Be Vietnam Pro',sans-serif}.sub{margin:0;opacity:.7}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;background:#ffffff12;border-radius:10px}
 .tb{display:flex;flex-direction:column;min-height:100%;max-width:560px;margin:0 auto;padding:8px 10px}
 .top{display:flex;justify-content:space-between;align-items:center}#tm{font-weight:700;color:#e0b04a}

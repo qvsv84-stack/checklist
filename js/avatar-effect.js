@@ -191,29 +191,10 @@
         }
       }
 
-      /* 4. Landing: throne / advisor / courtier */
-      const landingNodes = document.querySelectorAll(
-        '.courtier[data-name], .court-throne[data-name], .advisor[data-name]'
-      );
-      for (let i = 0; i < landingNodes.length; i++) {
-        const el = landingNodes[i];
-        const raw = el.getAttribute('data-name') || '';
-        if (!isMe(raw)) continue;
-        const wrap = el.querySelector('.courtier-avatar, .throne-avatar, .advisor-avatar');
-        if (wrap) apply(wrap, eff);
-      }
-
-      /* 5. Checklist V6 cards */
-      const clv6Cards = document.querySelectorAll('#clV6List .clv6-card');
-      for (let i = 0; i < clv6Cards.length; i++) {
-        const card = clv6Cards[i];
-        const nameEl = card.querySelector('.clv6-name');
-        if (!nameEl) continue;
-        const cardName = (nameEl.textContent || '').trim();
-        if (!isMe(cardName)) continue;
-        const av = card.querySelector('.clv6-av');
-        if (av) apply(av, eff);
-      }
+      /* 4. Thẻ "Quần thần" ở trang chủ và dòng của mình ở trang Checklist */
+      document.querySelectorAll('.courtier[data-name], #clv6List .clv6-card[data-name]').forEach(function(card){
+        if (isMe(card.dataset.name)) apply(card.querySelector('.avatar'), eff);
+      });
 
       log('refreshed · equipped=' + (eff || 'none') + ' · me=' + state.me);
     } finally {

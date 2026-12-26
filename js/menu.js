@@ -1,539 +1,97 @@
-/* ═══════════════════════════════════════════════════════════════
-   MENU 3 GẠCH — v2.1.1 (role-based via window.Role)
-   ---------------------------------------------------------
-   v2.1.1 FIX:
-   - Bỏ delay 340ms khi proxy menu-item → real button
-     (dùng double rAF: click ngay sau khi overlay bắt đầu đóng)
-   - Fix bug "bấm menu → chấm công không mở"
-   v2.1.0 CHANGES:
-   - Bỏ BOSS_WHITELIST hard-code ['tienloi']
-   - Bỏ getRole() tự tính ~40 dòng (đọc localStorage, parse metadata)
-   - getRole() delegate sang window.Role.get() — single source of truth
-   - Admin whitelist giờ ở config.js (ADMIN_USERNAMES)
-   v2.0.0 (giữ nguyên hành vi):
-   - Whitelist admin: CHỈ tienloi
-   - Bỏ hook Birthday/SecretMail/LiveFeed (đã xoá features)
-   - Chưa login: nút hiện 🔐
-   - Đã login:   nút hiện 📷 (đổi avatar) + 🚪 logout
-   ═══════════════════════════════════════════════════════════════ */
-(() => {
-  'use strict';
-  try {
-    const $ = id => document.getElementById(id);
-    const btn         = $('menuToggle');
-    const overlay     = $('menuOverlay');
-    if (!btn || !overlay) return;
+/* =========================================================
+   MENU — thanh điều hướng cố định và bảng "Thêm"
+   Mỗi nút giữ id gốc và tự mở trang của nó; file này chỉ lo
+   đóng trang đang mở, đánh dấu nút đang chọn, và thẻ tài khoản.
+   ========================================================= */
+(function () {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const nav = $("mainNav"), sheet = $("menuOverlay"), toggle = $("menuToggle");
 
-    const closeBtn    = overlay.querySelector('.menu-close');
-    const loginOv     = $('loginOverlay');
-    const realLogout  = $('logoutBtn');
-    const realName    = $('logoutName');
-    const realAvatar  = $('avatarBtn');
-    const avatarInput = $('avatarFileInput');
-    const menuCard    = $('menuUserCard');
-    const menuNameEl  = $('menuUserName');
-    const menuRoleEl  = $('menuUserRole');
-    const menuAvatarEl= $('menuUserAvatar');
-    const menuAvatarBtn = $('menuAvatarBtn');
-    const menuLogoutBtn = $('menuLogoutBtn');
-    const adminItemEl = overlay.querySelector('.menu-item[data-target="adminBtn"]');
-    const adminBottomBtn = $('adminBtn');
-    const STORAGE_KEY = 'menuBtnPos';
-    const BUST_KEY    = 'srank_avatar_bust';
-    const DEBUG       = /[?&]debug=menu/.test(location.search);
-    const log         = (...a) => DEBUG && console.log('[Menu]', ...a);
+  const PAGES = {
+    checklist: { el: $("clV6Page"), close: () => window.__clV6 && window.__clV6.close() },
+    attendance: { el: $("attendancePage"), close: () => window.__closeAttendancePage && window.__closeAttendancePage() },
+    shop: { el: $("shopPage"), close: () => window.__closeShop && window.__closeShop() },
+    admin: { el: $("adminPage"), close: () => window.AdminView && window.AdminView.close() }
+  };
+  const isOpen = key => PAGES[key].el.classList.contains("show");
+  const closeOthers = keep => Object.keys(PAGES).forEach(k => { if (k !== keep && isOpen(k)) PAGES[k].close(); });
 
-    /* ───── utils ───── */
-    const isImg = s => {
-      if (typeof s !== 'string' || !s) return false;
-      if (!/^(https?:|data:image\/|blob:)/i.test(s)) return false;
-      if (/gradient\(/i.test(s)) return false;
-      if (/^data:image\/svg/i.test(s)) return false;
-      if (/\.svg(\?|#|$)/i.test(s)) return false;
-      return true;
-    };
-    const strip = s => s ? String(s).replace(/^url\(["']?/, '').replace(/["']?\)$/, '').trim() : '';
-    const toUrl = s => !s ? '' : /^url\(/i.test(s) ? s : `url("${s}")`;
-    const clamp = (x, y) => {
-      const w = btn.offsetWidth || 52, h = btn.offsetHeight || 52;
-      return {
-        x: Math.max(4, Math.min(x, Math.max(4, window.innerWidth  - w - 4))),
-        y: Math.max(4, Math.min(y, Math.max(4, window.innerHeight - h - 4)))
-      };
-    };
-    const applyPos = (x, y) => {
-      const c = clamp(x, y);
-      Object.assign(btn.style, { left: c.x + 'px', top: c.y + 'px', right: 'auto', bottom: 'auto' });
-      return c;
-    };
-    const savePos = () => {
-      const r = btn.getBoundingClientRect();
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ x: r.left, y: r.top })); } catch(_){}
-    };
-
-    /* ───── restore position ───── */
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch(_){}
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) applyPos(saved.x, saved.y);
-      else applyPos(12, window.innerHeight - (btn.offsetHeight || 52) - 12);
-    }));
-    addEventListener('resize', () => { const r = btn.getBoundingClientRect(); applyPos(r.left, r.top); });
-    addEventListener('orientationchange', () => setTimeout(() => {
-      const r = btn.getBoundingClientRect(); applyPos(r.left, r.top);
-    }, 150));
-
-    /* ───── avatar bust ───── */
-    let bust = 0;
-    try { bust = parseInt(localStorage.getItem(BUST_KEY) || '0', 10) || 0; } catch(_){}
-
-    /* ───── Supabase URL ───── */
-    const getSbUrl = () => {
-      const tries = [
-        () => window.SRank?.config?.supabaseUrl,
-        () => window.SRank?.config?.SUPABASE_URL,
-        () => window.__SRANK_CONFIG?.SUPABASE_URL,
-        () => window.__sb?.supabaseUrl,
-        () => window.__sb?.rest?.url,
-        () => window.supabaseClient?.supabaseUrl,
-        () => window.supabase?.supabaseUrl
-      ];
-      for (const t of tries){
-        try { const v = t(); if (typeof v === 'string' && /^https?:\/\//i.test(v))
-          return v.replace(/\/rest\/v1\/?$/, '').replace(/\/$/, ''); } catch(_){}
-      }
-      return 'https://tumjcsaexddioecwjolp.supabase.co';
-    };
-
-    /* ───── auth session ───── */
-    const readSession = () => {
-      try {
-        for (let i = 0; i < localStorage.length; i++){
-          const k = localStorage.key(i);
-          if (!k || !/^sb-.*-auth-token$/i.test(k)) continue;
-          const v = localStorage.getItem(k);
-          if (!v) continue;
-          try {
-            const j = JSON.parse(v);
-            const u = j?.user || j?.currentSession?.user || j?.session?.user;
-            if (u) return u;
-          } catch(_){}
-        }
-      } catch(_){}
-      return null;
-    };
-    const getUid = () => {
-      try { const u = window.SRank?.Auth?.getCurrentUser?.(); if (u?.id) return u.id; } catch(_){}
-      return readSession()?.id || '';
-    };
-
-    /* ───── avatar URL builder ───── */
-    const buildAvatarUrl = (forceBust) => {
-      const base = getSbUrl(), uid = getUid();
-      if (!base || !uid) return '';
-      const b = forceBust || bust;
-      return `${base}/storage/v1/object/public/avatars/${encodeURIComponent(uid)}.jpg${b ? '?t=' + b : ''}`;
-    };
-
-    /* ───── role resolver ─────
-       ✅ v2.1.0: delegate sang window.Role — single source of truth.
-       Whitelist admin ở config.js (ADMIN_USERNAMES), không hard-code nữa.
-       Fallback: nếu Role.js chưa load → trả về role-member (an toàn). */
-    const getRole = () => {
-      if (window.Role) {
-        try {
-          return window.Role.get();
-        } catch(e){
-          console.warn('[Menu] Role.get() failed:', e);
-        }
-      } else {
-        console.warn('[Menu] window.Role chưa load — dùng fallback role-member');
-      }
-      return { label: 'Thành viên', klass: 'role-member' };
-    };
-
-    const applyRole = (el) => {
-      if (!el) return;
-      const info = getRole();
-      if (el.textContent !== info.label) el.textContent = info.label;
-      el.classList.remove('role-admin','role-manager','role-kdv','role-member');
-      el.classList.add(info.klass);
-
-      const isAdmin = info.klass === 'role-admin';
-
-      if (adminItemEl){
-        if (adminItemEl.hidden !== !isAdmin) adminItemEl.hidden = !isAdmin;
-      }
-
-      if (adminBottomBtn){
-        adminBottomBtn.style.display = isAdmin ? '' : 'none';
-        adminBottomBtn.hidden = !isAdmin;
-      }
-
-      try {
-        document.body.classList.toggle('user-is-admin', isAdmin);
-      } catch(_){}
-
-      log('role applied:', info, '| isAdmin:', isAdmin);
-    };
-
-    /* ───── SRank.avatar cache ───── */
-    const readCache = (name) => {
-      if (!name || !window.SRank?.avatar) return '';
-      const c = window.SRank.avatar;
-      try {
-        const tryFns = [c.getCache, c.get].filter(f => typeof f === 'function');
-        for (const f of tryFns){ const v = f.call(c, name); if (isImg(v)) return v; }
-        const fromObj = (obj) => obj?.[name];
-        for (const o of [c.cache, c.map]){ const v = fromObj(o); if (isImg(v)) return v; }
-        if (typeof c[name] === 'string' && isImg(c[name])) return c[name];
-      } catch(_){}
-      return '';
-    };
-
-    let lastKnownUrl = '';
-    const extractAvatar = () => {
-      const userName = ((realName?.textContent) || '').trim();
-      if (lastKnownUrl && isImg(lastKnownUrl)){ log('avatar: event →', lastKnownUrl); return toUrl(lastKnownUrl); }
-      const cached = readCache(userName);
-      if (cached){ log('avatar: cache →', cached); return toUrl(cached); }
-      const commonKeys = ['avatarUrl','avatar_url','user_avatar_url','srank_avatar_url','meow_avatar_url'];
-      try {
-        for (const k of commonKeys){ const v = localStorage.getItem(k); if (isImg(v)) return toUrl(v); }
-        for (let i = 0; i < localStorage.length; i++){
-          const k = localStorage.key(i);
-          if (!k || !/avatar/i.test(k)) continue;
-          const v = localStorage.getItem(k);
-          if (isImg(v)) return toUrl(v);
-        }
-      } catch(_){}
-      const sbUrl = buildAvatarUrl();
-      if (sbUrl){ log('avatar: storage →', sbUrl); return toUrl(sbUrl); }
-      return '';
-    };
-
-    let currentRaw = '';
-    const applyAvatar = (url) => {
-      if (!menuAvatarEl) return;
-      const raw = strip(url);
-      if (!raw || !isImg(raw)){
-        if (currentRaw){ currentRaw = ''; menuAvatarEl.style.backgroundImage = ''; menuAvatarEl.textContent = '🐱'; }
-        return;
-      }
-      if (raw === currentRaw) return;
-      currentRaw = raw;
-      const img = new Image();
-      img.onload  = () => { if (currentRaw !== raw) return; menuAvatarEl.style.backgroundImage = `url("${raw}")`; menuAvatarEl.textContent = ''; };
-      img.onerror = () => { if (currentRaw !== raw) return; currentRaw = ''; menuAvatarEl.style.backgroundImage = ''; menuAvatarEl.textContent = '🐱'; };
-      img.src = raw;
-    };
-
-    /* ───── sync user card ───── */
-    let syncing = false;
-    const isLoggedIn = () => !!(realLogout && !realLogout.hidden);
-
-    const setLoginMode = () => {
-      if (menuAvatarBtn){
-        menuAvatarBtn.textContent = '🔐';
-        menuAvatarBtn.setAttribute('aria-label', 'Đăng nhập');
-        menuAvatarBtn.dataset.mode = 'login';
-        menuAvatarBtn.style.display = '';
-      }
-      if (menuLogoutBtn) menuLogoutBtn.style.display = 'none';
-    };
-    const setUserMode = () => {
-      if (menuAvatarBtn){
-        menuAvatarBtn.textContent = '📷';
-        menuAvatarBtn.setAttribute('aria-label', 'Đổi avatar');
-        menuAvatarBtn.dataset.mode = 'avatar';
-        menuAvatarBtn.style.display = '';
-      }
-      if (menuLogoutBtn) menuLogoutBtn.style.display = '';
-    };
-
-    const syncCard = () => {
-      if (syncing || !menuCard || !menuNameEl || !menuAvatarEl) return;
-      syncing = true;
-      try {
-        menuCard.hidden = false;
-
-        if (!isLoggedIn()){
-          if (menuNameEl.textContent !== 'Khách') menuNameEl.textContent = 'Khách';
-          if (menuRoleEl){
-            if (menuRoleEl.textContent !== 'Chưa đăng nhập') menuRoleEl.textContent = 'Chưa đăng nhập';
-            menuRoleEl.classList.remove('role-admin','role-manager','role-kdv','role-member');
-            menuRoleEl.classList.add('role-member');
-          }
-          lastKnownUrl = ''; currentRaw = '';
-          if (menuAvatarEl){
-            menuAvatarEl.style.backgroundImage = '';
-            menuAvatarEl.textContent = '🐱';
-          }
-          if (adminItemEl) adminItemEl.hidden = true;
-          if (adminBottomBtn){ adminBottomBtn.style.display = 'none'; adminBottomBtn.hidden = true; }
-          setLoginMode();
-          return;
-        }
-
-        try {
-          const n = ((realName?.textContent) || '').trim() || 'Thành viên';
-          if (menuNameEl.textContent !== n) menuNameEl.textContent = n;
-        } catch(_){}
-        try { applyRole(menuRoleEl); } catch(e){ console.error('[Menu] role:', e); }
-        try { applyAvatar(extractAvatar()); } catch(e){ console.error('[Menu] avatar:', e); }
-        setUserMode();
-      } finally { syncing = false; }
-    };
-
-    /* ───── event avatarUpdated ───── */
-    addEventListener('avatarUpdated', (e) => {
-      const d = e?.detail || {};
-      if (!isImg(d.url)) return;
-      lastKnownUrl = d.url;
-      bust = Date.now();
-      try { localStorage.setItem(BUST_KEY, String(bust)); } catch(_){}
-      const cur = ((realName?.textContent) || '').trim();
-      if (!d.name || !cur || d.name === cur) applyAvatar(d.url);
-      if (overlay.classList.contains('open')) syncCard();
+  /* ---------- Điều hướng ---------- */
+  function mark() {
+    const open = Object.keys(PAGES).find(isOpen);
+    const current = sheet.classList.contains("show") || open === "admin" ? "more" : open || "home";
+    nav.querySelectorAll("button").forEach(b => {
+      if (b.dataset.page === current) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
     });
-
-    /* ───── open/close ───── */
-    let syncTimer = null, syncCount = 0;
-    const stopSync = () => { if (syncTimer){ clearInterval(syncTimer); syncTimer = null; } };
-    const startSync = () => {
-      stopSync(); syncCount = 0; syncCard();
-      syncTimer = setInterval(() => { syncCard(); if (++syncCount >= 6) stopSync(); }, 300);
-    };
-
-    const stagger = () => {
-      overlay.querySelectorAll('.menu-item').forEach((el, i) => {
-        el.style.setProperty('--delay', (0.08 + i * 0.035).toFixed(3) + 's');
-      });
-    };
-
-    const openMenu = () => {
-      try { stagger(); } catch(e){ console.error('[Menu] stagger:', e); }
-      overlay.classList.add('open');
-      overlay.setAttribute('aria-hidden', 'false');
-      btn.setAttribute('aria-expanded', 'true');
-      document.body.classList.add('menu-open');
-      try { startSync(); } catch(e){ console.error('[Menu] sync:', e); }
-    };
-    const closeMenu = () => {
-      stopSync();
-      overlay.classList.remove('open');
-      overlay.setAttribute('aria-hidden', 'true');
-      btn.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('menu-open');
-    };
-
-    /* ───── FIX BUG TAP vs HOLD ───── */
-    let pointerId = null, startX = 0, startY = 0, startL = 0, startT = 0;
-    let moved = false, holdTimer = null, wasHold = false;
-    const DRAG = 8;
-    const HOLD_MS = 500;
-    const TOGGLE_COOLDOWN = 400;
-    let _lastToggle = 0;
-
-    const toggleMenu = () => {
-      const now = Date.now();
-      if (now - _lastToggle < TOGGLE_COOLDOWN){ log('toggle cooldown, bỏ qua'); return; }
-      _lastToggle = now;
-      overlay.classList.contains('open') ? closeMenu() : openMenu();
-    };
-
-    btn.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      pointerId = e.pointerId;
-      try { btn.setPointerCapture(pointerId); } catch(_){}
-      const r = btn.getBoundingClientRect();
-      startX = e.clientX; startY = e.clientY; startL = r.left; startT = r.top;
-      moved = false; wasHold = false;
-      clearTimeout(holdTimer);
-      holdTimer = setTimeout(() => {
-        wasHold = true;
-        log('hold detected — không toggle menu');
-      }, HOLD_MS);
-    });
-
-    btn.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== pointerId) return;
-      const dx = e.clientX - startX, dy = e.clientY - startY;
-      if (!moved){
-        if (Math.hypot(dx, dy) < DRAG) return;
-        moved = true;
-        clearTimeout(holdTimer);
-        btn.classList.add('dragging');
-      }
-      applyPos(startL + dx, startT + dy);
-    });
-
-    const endPointer = (e) => {
-      if (e.pointerId !== pointerId) return;
-      try { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); } catch(_){}
-      clearTimeout(holdTimer);
-      try { btn.releasePointerCapture(pointerId); } catch(_){}
-      pointerId = null;
-
-      if (moved){
-        btn.classList.remove('dragging');
-        const r = btn.getBoundingClientRect();
-        applyPos(r.left, r.top); savePos();
-        log('drag end, saved pos');
-      } else if (!wasHold){
-        log('tap → toggle');
-        toggleMenu();
-      } else {
-        log('hold end, ignore');
-      }
-      moved = false; wasHold = false;
-    };
-
-    btn.addEventListener('pointerup', endPointer);
-    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }, true);
-    btn.addEventListener('pointercancel', (e) => {
-      if (e.pointerId !== pointerId) return;
-      clearTimeout(holdTimer);
-      try { btn.releasePointerCapture(pointerId); } catch(_){}
-      btn.classList.remove('dragging'); pointerId = null; moved = false; wasHold = false;
-    });
-
-    ['mousedown','mouseup','touchstart','touchend','touchcancel','contextmenu'].forEach(evt => {
-      btn.addEventListener(evt, (e) => {
-        e.stopPropagation();
-        if (evt !== 'contextmenu') e.preventDefault();
-      }, true);
-    });
-
-    /* ───── close on ESC / outside ───── */
-    if (closeBtn) closeBtn.addEventListener('click', closeMenu);
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && overlay.classList.contains('open')) closeMenu();
-    });
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeMenu(); });
-
-    /* ───── proxy menu items → original buttons ─────
-       ✅ v2.1.1 FIX: bỏ delay 340ms.
-       Dùng double requestAnimationFrame → click được fire ngay sau khi
-       overlay bắt đầu đóng (1 frame tiếp theo), đủ để overlay không
-       còn chặn pointer events nữa.
-       Trước đây delay 340ms khiến:
-         - Nếu user tap thêm → focus mất, event rơi vào element khác
-         - Trên mobile Safari, setTimeout bị throttle khi tab inactive
-         - Trùng với animation duration → click bị nuốt */
-    overlay.querySelectorAll('.menu-item').forEach((item) => {
-      item.addEventListener('click', (ev) => {
-        ev.preventDefault(); ev.stopPropagation();
-        const real = item.dataset.target && document.getElementById(item.dataset.target);
-        if (!real){
-          console.warn('[Menu] không tìm thấy target:', item.dataset.target);
-          return;
-        }
-
-        if (item.animate){
-          try {
-            item.animate([
-              { transform: 'scale(1)' },
-              { transform: 'scale(1.15) rotate(-3deg)', offset: .35 },
-              { transform: 'scale(1)' }
-            ], { duration: 280, easing: 'ease-out' });
-          } catch(_){}
-        }
-
-        closeMenu();
-
-        // ✅ FIX v2.1.1: double rAF thay cho setTimeout 340ms
-        // Frame 1: overlay.classList.remove('open') → CSS transition bắt đầu
-        // Frame 2: overlay đã bắt đầu transition, pointer-events không còn chặn
-        // → click real button ngay lập tức
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            try {
-              real.click();
-              log('proxied click →', item.dataset.target);
-            } catch(err){
-              console.error('[Menu] click proxy lỗi:', err);
-            }
-          });
-        });
-      });
-    });
-
-    /* ───── nút avatar ───── */
-    if (menuAvatarBtn){
-      menuAvatarBtn.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        const mode = menuAvatarBtn.dataset.mode || 'avatar';
-        if (mode === 'login'){
-          log('bấm 🔐 login');
-          try {
-            if (window.SRank?.openLogin) window.SRank.openLogin();
-            else if (window.__srankOpenLogin) window.__srankOpenLogin();
-            else console.warn('[Menu] Không tìm thấy hàm openLogin');
-          } catch(err){ console.error('[Menu] openLogin:', err); }
-          closeMenu();
-          return;
-        }
-        log('bấm 📷 avatar');
-        if (realAvatar) realAvatar.click();
-      });
-    }
-
-    /* ───── nút logout ───── */
-    if (menuLogoutBtn){
-      menuLogoutBtn.addEventListener('click', (e) => {
-        e.preventDefault(); e.stopPropagation();
-        log('bấm 🚪 logout');
-        closeMenu();
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            try { realLogout.click(); } catch(_){}
-          });
-        });
-      });
-    }
-
-    /* ───── preview on file select ───── */
-    if (avatarInput && menuAvatarEl){
-      avatarInput.addEventListener('change', () => {
-        const f = avatarInput.files?.[0];
-        if (f && /^image\//.test(f.type)){
-          const reader = new FileReader();
-          reader.onload = () => {
-            currentRaw = '';
-            menuAvatarEl.style.backgroundImage = `url("${reader.result}")`;
-            menuAvatarEl.textContent = '';
-          };
-          try { reader.readAsDataURL(f); } catch(_){}
-        }
-        [600, 1500, 2800, 4500, 7000].forEach(t => setTimeout(syncCard, t));
-      });
-    }
-
-    /* ───── observers ───── */
-    if (window.MutationObserver){
-      const mo = new MutationObserver(() => { if (overlay.classList.contains('open')) syncCard(); });
-      if (realLogout) mo.observe(realLogout, { attributes: true, attributeFilter: ['hidden','style','class'] });
-      if (realName)   mo.observe(realName,   { childList: true, characterData: true, subtree: true });
-    }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && overlay.classList.contains('open')) syncCard(); });
-    addEventListener('focus', () => { if (overlay.classList.contains('open')) syncCard(); });
-    addEventListener('load', () => {
-      syncCard();
-      [500, 1500, 3000].forEach(t => setTimeout(syncCard, t));
-    });
-
-    try {
-      if (window.SRank?.Auth?.onChange){
-        window.SRank.Auth.onChange(function(){
-          if (menuRoleEl) applyRole(menuRoleEl);
-          if (overlay.classList.contains('open')) syncCard();
-        });
-      }
-    } catch(_){}
-
-    if (DEBUG) log('init | sb =', getSbUrl(), '| uid =', getUid() || '(none)', '| role =', getRole());
-  } catch (err){
-    console.error('[Menu] init error:', err);
+    document.documentElement.classList.toggle("page-open", !!open);
   }
+  const watch = new MutationObserver(mark);
+  Object.values(PAGES).forEach(p => watch.observe(p.el, { attributes: true, attributeFilter: ["class"] }));
+
+  /* Chạy trước (capture) để trang cũ đóng xong thì nút mới mở trang của nó */
+  nav.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn || btn === toggle) return;
+    closeSheet();
+    closeOthers(btn.dataset.page);
+    if (btn.dataset.page === "home") window.scrollTo({ top: 0 });
+  }, true);
+  $("shopBtn").addEventListener("click", () => window.__openShop && window.__openShop());
+  $("adminBtn").addEventListener("click", () => closeOthers("admin"), true);
+
+  /* ---------- Bảng "Thêm" ---------- */
+  function openSheet() {
+    syncUser();
+    sheet.classList.add("show");
+    sheet.setAttribute("aria-hidden", "false");
+    toggle.setAttribute("aria-expanded", "true");
+    mark();
+    sheet.querySelector(".menu-close").focus({ preventScroll: true });
+  }
+  function closeSheet() {
+    if (!sheet.classList.contains("show")) return;
+    sheet.classList.remove("show");
+    sheet.setAttribute("aria-hidden", "true");
+    toggle.setAttribute("aria-expanded", "false");
+    mark();
+  }
+  toggle.addEventListener("click", () => sheet.classList.contains("show") ? closeSheet() : openSheet());
+  $("homeUserBtn").addEventListener("click", openSheet);
+  sheet.addEventListener("click", e => {
+    /* Bấm nền, nút đóng, hoặc một mục bất kỳ đều đóng bảng */
+    if (e.target === sheet || e.target.closest("button")) closeSheet();
+  }, true);
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !sheet.classList.contains("show")) return;
+    e.stopImmediatePropagation();
+    closeSheet();
+    toggle.focus();
+  }, true);
+
+  $("menuLoginBtn").addEventListener("click", () => window.SRank.openLogin());
+  $("monopolyBtn").addEventListener("click", () => window.openMonopolyGame());
+  $("editTitleBtn").addEventListener("click", () => window.__bdTitle.openTitleEditor());
+  $("editContentBtn").addEventListener("click", () => window.__bdTitle.openLyricsEditor());
+
+  /* ---------- Tài khoản ---------- */
+  function syncUser() {
+    const user = window.SRank.Auth.getCurrentUser();
+    const name = user ? String(user.displayName || user.username || "").trim() : "";
+    const admin = !!user && window.Role.isAdmin(user);
+    document.querySelectorAll("[data-me-avatar]").forEach(el => UI.avatar(el, name));
+    $("menuUserName").textContent = name ? UI.shownName(name) : "Khách";
+    $("menuUserRole").textContent = !user ? "Chưa đăng nhập" : admin ? "Quản trị viên" : window.Role.get(user).label;
+    $("menuLoginBtn").hidden = !!user;
+    $("menuAccount").hidden = !user;
+    $("displayNameBtn").hidden = !user;
+    ["adminBtn", "editContentBtn", "editTitleBtn"].forEach(id => { $(id).hidden = !admin; });
+  }
+  window.SRank.Auth.onChange(syncUser);
+  ["avatarsLoaded", "avatarUpdated", "displayNameUpdated"].forEach(ev => window.addEventListener(ev, syncUser));
+  syncUser();
+
+  fetch("/version.json").then(r => r.json())
+    .then(v => { $("appVersion").textContent = "phiên bản " + v.v; }).catch(() => {});
 })();

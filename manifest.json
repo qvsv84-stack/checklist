@@ -1,13 +1,12 @@
 {
-  "name": "Checklist Đảo Mèo",
+  "name": "Đảo Mèo",
   "short_name": "Đảo Mèo",
-  "description": "Checklist nhiệm vụ hằng ngày",
+  "description": "Checklist, chấm công và đổi thưởng mỗi ngày",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#f3f8f1",
-  "theme_color": "#4e9d6b",
+  "background_color": "#0a5a6b",
+  "theme_color": "#0a5a6b",
   "lang": "vi",
   "icons": [
     {

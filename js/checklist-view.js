@@ -1,20 +1,7 @@
 /* =========================================================
-   CHECKLIST VIEW — v1.0
-   ---------------------------------------------------------
-   Tách từ main.js (Task 2c).
-   Chịu trách nhiệm:
-     - renderChecklist (list view + skeleton)
-     - updateChecklistRow (in-place update 1 row)
-     - smoothUpdateChecklist (diff-based update, giữ pending checks)
-     - notifyNewlyChecked (toast thông báo)
-     - checkin (user action)
-
-   Module-local state:
-     - _checklistSignature (skip re-render khi không đổi)
-     - _pendingChecks (Set — đang chờ server confirm)
-     - _recentSelfChecks (Map — chống self-notify)
-
-   Load order: SAU main.js (cần SrankCore)
+   CHECKLIST VIEW — dữ liệu checklist: chấm công, gộp dữ liệu máy chủ
+   với lượt đang chờ xác nhận, và báo khi có người vừa chấm.
+   Load SAU main.js (cần SrankCore)
    ========================================================= */
 (function(){
   "use strict";
@@ -29,98 +16,13 @@
   const Toast = window.Toast;
 
   /* ───── Module-local state ───── */
-  let _checklistSignature = '';
   const _pendingChecks = new Set();
   const _recentSelfChecks = new Map();
 
   const SELF_CHECK_IGNORE_MS = 20000;
 
-  /* =========================================================
-     SIGNATURE — skip render khi không đổi
-     ========================================================= */
-  function checklistSig() {
-    const names = S.names;
-    const checked = S.checked;
-    const times = S.times;
-    return names.map((n, i) => `${n}|${checked[i] ? 1 : 0}|${times[i] || ''}`).join('::');
-  }
-
-  /* =========================================================
-     SKELETON — khi chưa có data
-     ========================================================= */
-  function renderChecklistSkeleton() {
-    const body = S.els.checklistBody;
-    if (!body) return;
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < 5; i++) {
-      const tr = document.createElement('tr');
-      tr.innerHTML = '<td><div class="skeleton skeleton-row medium"></div></td><td><div class="skeleton skeleton-row short"></div></td><td><div class="skeleton" style="width:25px;height:25px;border-radius:8px;margin:auto"></div></td>';
-      frag.appendChild(tr);
-    }
-    body.innerHTML = '';
-    body.appendChild(frag);
-    _checklistSignature = '';
-  }
-
-  /* =========================================================
-     RENDER CHÍNH — sort theo giờ + build rows
-     ========================================================= */
-  function renderChecklist(force = false) {
-    const body = S.els.checklistBody;
-    if (!body) return;
-
-    const sig = checklistSig();
-    if (!force && sig === _checklistSignature) return;
-    _checklistSignature = sig;
-
-    const names = S.names;
-    const checked = S.checked;
-    const times = S.times;
-
-    const rows = names.map((name, i) => ({
-      name, index: i,
-      checked: !!checked[i],
-      time: times[i] || ''
-    }));
-    rows.sort((a, b) => {
-      if (a.checked !== b.checked) return a.checked ? -1 : 1;
-      if (a.checked && b.checked) {
-        const ta = a.time || '99:99', tb = b.time || '99:99';
-        const c = ta.localeCompare(tb);
-        if (c !== 0) return c;
-      }
-      return a.index - b.index;
-    });
-
-    const frag = document.createDocumentFragment();
-    rows.forEach(row => {
-      const tr = document.createElement('tr');
-      tr.dataset.index = row.index;
-      tr.innerHTML = '<td class="playerName"></td><td class="checkTime"></td><td><div class="checkBox"></div></td>';
-      tr.firstChild.textContent = (window.DN ? window.DN(row.name) : row.name);
-      tr.querySelector('.checkTime').textContent = row.time || '—';
-      if (row.checked) tr.querySelector('.checkBox').classList.add('checked');
-      frag.appendChild(tr);
-    });
-    body.innerHTML = '';
-    body.appendChild(frag);
-  }
-
-  /* =========================================================
-     UPDATE 1 ROW — in-place, không re-render cả list
-     ========================================================= */
-  function updateChecklistRow(index) {
-    const body = S.els.checklistBody;
-    if (!body) return false;
-    const tr = body.querySelector(`tr[data-index="${index}"]`);
-    if (!tr) return false;
-    const timeCell = tr.querySelector('.checkTime');
-    const box = tr.querySelector('.checkBox');
-    if (timeCell) timeCell.textContent = S.times[index] || '—';
-    if (box) box.classList.toggle('checked', !!S.checked[index]);
-    _checklistSignature = checklistSig();
-    return true;
-  }
+  /* Danh sách trên trang Checklist do checklist-ui.js vẽ */
+  const renderChecklist = () => { window.__clV6?.render?.(); };
 
   /* =========================================================
      SMOOTH UPDATE — diff server data vs local, giữ pending
@@ -173,14 +75,7 @@
     }
     S.markFresh();
 
-    renderChecklist(true);
-    changedIdx.slice(0, 5).forEach((idx, k) => {
-      const tr = S.els.checklistBody?.querySelector(`tr[data-index="${idx}"]`);
-      if (!tr) return;
-      tr.classList.add('row-updated');
-      setTimeout(() => tr.classList.remove('row-updated'), 1200 + k * 80);
-    });
-
+    renderChecklist();
     if (newlyChecked.length) notifyNewlyChecked(newlyChecked);
 
     return { ok: true, changed: changedIdx.length, newlyChecked };
@@ -219,9 +114,9 @@
 
     if (filtered.length === 1) {
       const p = filtered[0];
-      Toast.show(`${_dn(p.name)} vừa check lúc ${p.time || '—'}`, { type: 'person', icon: '🌸', duration: 3200 });
+      Toast.show(`${_dn(p.name)} vừa check lúc ${p.time || '—'}`, { type: 'person', duration: 3200 });
     } else {
-      Toast.show(`${_dn(filtered[0].name)} và ${filtered.length - 1} người khác vừa check`, { type: 'person', icon: '🌸', duration: 3200 });
+      Toast.show(`${_dn(filtered[0].name)} và ${filtered.length - 1} người khác vừa check`, { type: 'person', duration: 3200 });
     }
   }
 
@@ -259,11 +154,10 @@
     checked[index] = true;
     S.markFresh();
 
-    if (!updateChecklistRow(index)) renderChecklist(true);
+    renderChecklist();
     if (!S.els.checklistPanel?.classList.contains('show')) {
       S.callbacks.renderLanding?.();
     }
-    S.setStatus(`Đã ghi ${clientTime} ✓`);
 
     try {
       const r = await window.__srankApi('checkin', {
@@ -280,7 +174,7 @@
       }
       _pendingChecks.delete(name);
       S.markFresh();
-      updateChecklistRow(index);
+      renderChecklist();
       S.setStatus(`Đã ghi ${times[index] || clientTime} ✓`);
 
       try {
@@ -299,7 +193,7 @@
       times[index] = prevTime;
       _recentSelfChecks.delete(name);
       S.markFresh();
-      if (!updateChecklistRow(index)) renderChecklist(true);
+      renderChecklist();
       if (!S.els.checklistPanel?.classList.contains('show')) {
         S.callbacks.renderLanding?.();
       }
@@ -321,8 +215,6 @@
      ========================================================= */
   window.ChecklistView = {
     render: renderChecklist,
-    renderSkeleton: renderChecklistSkeleton,
-    updateRow: updateChecklistRow,
     smoothUpdate: smoothUpdateChecklist,
     notify: notifyNewlyChecked,
     checkin,
@@ -331,17 +223,11 @@
     hasPendingCheck,
     addPendingCheck,
     removePendingCheck,
-    markRecentSelfCheck,
-
-    /* Debug */
-    _getSignature: () => _checklistSignature,
-    _resetSignature: () => { _checklistSignature = ''; }
+    markRecentSelfCheck
   };
 
   if (S.callbacks) {
     S.callbacks.renderChecklist = renderChecklist;
-    S.callbacks.renderChecklistSkeleton = renderChecklistSkeleton;
-    S.callbacks.updateChecklistRow = updateChecklistRow;
     S.callbacks.smoothUpdateChecklist = smoothUpdateChecklist;
     S.callbacks.checkin = checkin;
   }

@@ -57,7 +57,7 @@
       const time = times[i] || '';
       const row = document.createElement('div');
       row.className = 'admin-row-item' + (isChecked ? ' checked' : '');
-      row.dataset.name = String(name || '').toLowerCase();
+      row.dataset.name = (name + ' ' + UI.shownName(name)).toLowerCase();
       row.dataset.checked = isChecked ? '1' : '0';
 
       const nameEl = document.createElement('span');
@@ -65,8 +65,8 @@
       nameEl.textContent = (window.DN ? window.DN(name) : name) || 'Kiểm duyệt viên ' + (i + 1);
 
       const timeEl = document.createElement('span');
-      timeEl.className = 'admin-row-time' + (time ? '' : ' empty');
-      timeEl.textContent = time || '—';
+      timeEl.className = 'admin-row-time';
+      timeEl.textContent = time || 'Chưa check';
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -74,7 +74,11 @@
       btn.textContent = isChecked ? 'Bỏ check' : 'Check';
       btn.addEventListener('click', () => adminToggleCheck(i, btn));
 
-      row.append(nameEl, timeEl, btn);
+      const info = document.createElement('span');
+      info.className = 'admin-row-info';
+      info.append(nameEl, timeEl);
+      row.insertAdjacentHTML('afterbegin', UI.avatarHTML(name));
+      row.append(info, btn);
       frag.appendChild(row);
     });
     els.adminChecklistRows.innerHTML = '';
@@ -82,7 +86,7 @@
 
     const checkedCount = checked.filter(Boolean).length;
     if (els.adminChecklistStats) {
-      els.adminChecklistStats.innerHTML = `<span>👥 ${names.length} người</span><span>✓ ${checkedCount} đã check</span><span>○ ${names.length - checkedCount} chưa check</span>`;
+      els.adminChecklistStats.innerHTML = `<b>${checkedCount}</b>/${names.length} người đã check hôm nay`;
     }
     applyChecklistFilter();
   }
@@ -92,7 +96,7 @@
     const checked = S.checked;
     const next = !checked[i];
     btn.disabled = true;
-    btn.textContent = '...';
+    btn.textContent = '…';
     try {
       const token = AdminSession.get();
       if (!token) throw new Error('Không có quyền admin');
@@ -111,7 +115,6 @@
       S.markFresh();  // stateDay = todayKey + cacheSave
       S.callbacks.renderChecklist?.(true);
       renderAdminChecklistEditor();
-      renderAdminStats();
       if (!S.els.checklistPanel?.classList.contains('show')) {
         S.callbacks.renderLanding?.();
       }
@@ -120,13 +123,6 @@
       const _em = (e && e.message) || 'Không cập nhật được';
       console.error('[Admin] toggle check failed:', e);
       try { Toast.show(_em, { type: 'error', duration: 4000 }); } catch (_) {}
-      try {
-        if (S.els.adminStatus) {
-          S.els.adminStatus.textContent = _em;
-          S.els.adminStatus.classList.remove('warn');
-          S.els.adminStatus.classList.add('error');
-        }
-      } catch (_) {}
       btn.disabled = false;
       btn.textContent = checked[i] ? 'Bỏ check' : 'Check';
     }
@@ -147,47 +143,18 @@
   }
 
   /* =========================================================
-     TAB: STATS
-     ========================================================= */
-  function renderAdminStats() {
-    const els = S.els;
-    const names = S.names;
-    const checked = S.checked;
-    const times = S.times;
-
-    const total = names.length;
-    const checkedCount = checked.filter(Boolean).length;
-    if (els.adminStatTotal) els.adminStatTotal.textContent = String(total);
-    if (els.adminStatChecked) els.adminStatChecked.textContent = String(checkedCount);
-    if (els.adminStatUnchecked) els.adminStatUnchecked.textContent = String(total - checkedCount);
-
-    if (els.adminStatTop3) {
-      const top3 = names.map((name, i) => ({
-        name: String(name || '').trim(),
-        time: String(times[i] || '').trim(),
-        checked: !!checked[i]
-      })).filter(p => p.checked && p.time && p.name)
-        .sort((a, b) => a.time.localeCompare(b.time))
-        .slice(0, 3);
-      els.adminStatTop3.innerHTML = top3.length
-        ? top3.map((p, i) =>
-            `<div class="admin-row-item checked"><span class="admin-row-name">${['🥇', '🥈', '🥉'][i]} ${S.escapeHtml(window.DN ? window.DN(p.name) : p.name)}</span><span class="admin-row-time">${S.escapeHtml(p.time)}</span></div>`
-          ).join('')
-        : '<div class="admin-list-empty">Chưa có ai check hôm nay</div>';
-    }
-  }
-
-  /* =========================================================
      TAB SWITCHING
      ========================================================= */
   function switchTab(tabName) {
     const els = S.els;
     els.adminTabs?.forEach(t => t.classList.toggle('active', t.dataset.adminTab === tabName));
     els.adminViews?.forEach(v => v.classList.toggle('active', v.dataset.adminView === tabName));
+    [...(els.adminTabs || [])].find(t => t.classList.contains('active'))?.scrollIntoView({ inline: 'center', block: 'nearest' });
     if (tabName === 'checklist') renderAdminChecklistEditor();
-    else if (tabName === 'stats') renderAdminStats();
     else if (tabName === 'users') renderAdminUsers();
     else if (tabName === 'shop') S.callbacks.renderAdminShop?.();
+    else if (tabName === 'requests') S.callbacks.renderAdminRequests?.();
+    else if (tabName === 'data') S.callbacks.renderAdminData?.();
   }
 
   /* =========================================================
@@ -199,13 +166,12 @@
     S.syncQuickTools?.();
     els.adminPage.classList.add('show');
     els.adminPage.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-    switchTab('schedule');
+    switchTab('checklist');
 
     if (S.settingsCache) {
       els.resetTimeInput.value = S.settingsCache.resetTime || S.resetTime;
       els.checklistLockTimeInput.value = S.settingsCache.checklistLockTime || S.checklistLockTime;
-      els.adminStatus.textContent = `Giờ reset: ${S.resetTime} • Khoá: ${S.checklistLockTime}`;
+      els.adminStatus.textContent = '';
     } else {
       els.resetTimeInput.value = S.resetTime;
       els.checklistLockTimeInput.value = S.checklistLockTime;
@@ -213,7 +179,6 @@
     }
     els.adminStatus.classList.remove('error', 'warn');
     renderAdminChecklistEditor();
-    renderAdminStats();
     renderAdminUsers();
 
     S.getSettingsCached(false).then(s => {
@@ -225,7 +190,7 @@
         S.saveChecklistLockTime(S.checklistLockTime);
       }
       els.checklistLockTimeInput.value = S.checklistLockTime;
-      els.adminStatus.textContent = `Giờ reset: ${S.resetTime} • Khoá: ${S.checklistLockTime}`;
+      els.adminStatus.textContent = '';
       els.adminStatus.classList.remove('error', 'warn');
     }).catch(() => {
       els.adminStatus.textContent = 'Không tải được cài đặt mới. Đang dùng giá trị trên máy.';
@@ -238,7 +203,6 @@
     const els = S.els;
     els.adminPage.classList.remove('show');
     els.adminPage.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = '';
     S.syncQuickTools?.();
   }
 
@@ -268,7 +232,7 @@
       String(u.displayName || '').toLowerCase().includes(q)
     );
     if (!filtered.length) {
-      els.adminUsersRows.innerHTML = '<div class="admin-list-empty">Không có user nào</div>';
+      els.adminUsersRows.innerHTML = '<div class="admin-list-empty">Không có tài khoản nào</div>';
       return;
     }
     const me = _currentUsername();
@@ -280,14 +244,14 @@
 
       const nameEl = document.createElement('span');
       nameEl.className = 'admin-row-name';
-      nameEl.textContent = (u.isAdmin ? '👑 ' : '') + (u.displayName || u.username);
+      nameEl.textContent = u.displayName || u.username;
 
       const userEl = document.createElement('span');
       userEl.className = 'admin-row-time';
-      userEl.textContent = '@' + u.username + (u.active ? '' : ' · tắt');
+      userEl.textContent = '@' + u.username + (u.active ? '' : ', đang tắt');
 
       const actions = document.createElement('span');
-      actions.style.cssText = 'display:inline-flex;gap:6px;flex-shrink:0;align-items:center;';
+      actions.className = 'admin-row-acts';
 
       const btnToggle = document.createElement('button');
       btnToggle.type = 'button';
@@ -302,8 +266,7 @@
 
       const btnDel = document.createElement('button');
       btnDel.type = 'button';
-      btnDel.className = 'admin-row-btn';
-      btnDel.style.cssText = 'background:#dc2626;color:#fff;border-color:#dc2626;';
+      btnDel.className = 'admin-row-btn danger';
       if (isMe) {
         btnDel.disabled = true;
         btnDel.textContent = 'Xoá';
@@ -313,7 +276,11 @@
       }
 
       actions.append(btnToggle, btnDel);
-      row.append(nameEl, userEl, actions);
+      const info = document.createElement('span');
+      info.className = 'admin-row-info';
+      info.append(nameEl, userEl);
+      row.insertAdjacentHTML('afterbegin', UI.avatarHTML(u.displayName || u.username));
+      row.append(info, actions);
       frag.appendChild(row);
     });
     els.adminUsersRows.innerHTML = '';
@@ -358,7 +325,7 @@
       els.adminUsersStatus.classList.remove('warn');
       els.adminUsersStatus.classList.add('error');
     };
-    if (!/^[a-z0-9_]{3,32}$/.test(username)) return setErr('Username không hợp lệ (3-32 ký tự: a-z, 0-9, _)');
+    if (!/^[a-z0-9_]{3,32}$/.test(username)) return setErr('Tên đăng nhập cần 3 đến 32 ký tự: a-z, 0-9, gạch dưới');
     if (password.length < 6) return setErr('Mật khẩu tối thiểu 6 ký tự');
     if (!displayName) return setErr('Thiếu tên hiển thị');
     if (displayName.length > 100) return setErr('Tên hiển thị tối đa 100 ký tự');
@@ -387,7 +354,7 @@
 
       if (els.adminUsersStatus) {
         els.adminUsersStatus.classList.remove('error', 'warn');
-        els.adminUsersStatus.textContent = `Đã tạo: @${username} → ${displayName} ✓`;
+        els.adminUsersStatus.textContent = `Đã tạo tài khoản @${username} cho ${displayName}`;
       }
       try { Toast.show(`Đã tạo tài khoản: ${displayName}`, { type: 'success', duration: 3500 }); } catch (_) {}
 
@@ -409,7 +376,7 @@
     } catch (e) {
       const msg = String(e?.message || e || 'Lỗi');
       setErr('Lỗi: ' + msg);
-      try { Toast.show('Lỗi tạo user: ' + msg, { type: 'error', duration: 4000 }); } catch (_) {}
+      try { Toast.show('Lỗi tạo tài khoản: ' + msg, { type: 'error', duration: 4000 }); } catch (_) {}
     } finally {
       if (els.adminCreateUserBtn) els.adminCreateUserBtn.disabled = false;
     }
@@ -433,7 +400,7 @@
       if (res.error) throw res.error;
       const d = res.data || {};
       if (d.ok !== true) throw new Error(d.error || 'Không cập nhật được');
-      try { Toast.show(`${nextActive ? 'Bật' : 'Tắt'}: @${username}`, { type: 'success', duration: 2500 }); } catch (_) {}
+      try { Toast.show(`Đã ${nextActive ? 'bật' : 'tắt'} tài khoản @${username}`, { type: 'success', duration: 2500 }); } catch (_) {}
       await renderAdminUsers();
     } catch (e) {
       btn.disabled = false;
@@ -447,15 +414,14 @@
     if (!username) return;
 
     const label = displayName || username;
-    if (!confirm(`Xoá VĨNH VIỄN user "${label}" (@${username})?\n\nHành động này KHÔNG THỂ hoàn tác.\n- User không login được nữa\n- Xoá khỏi mọi danh sách\n- Lịch sử điểm/top3 của user sẽ MỒ CÔI (vẫn còn trong DB nhưng không hiện)`)) {
-      return;
-    }
-
-    const typed = prompt(`Xác nhận lần cuối — gõ CHÍNH XÁC username:\n\n${username}`);
-    if (String(typed || '').trim().toLowerCase() !== username.toLowerCase()) {
-      try { Toast.show('Username không khớp — huỷ xoá', { type: 'warning', duration: 2500 }); } catch (_) {}
-      return;
-    }
+    const typed = await UI.prompt(`Xoá vĩnh viễn ${label}?`, {
+      label: `Gõ ${username} để xác nhận`, maxlength: 32
+    }, {
+      text: 'Không hoàn tác được. Người này không đăng nhập được nữa và biến mất khỏi mọi danh sách. Lịch sử điểm vẫn nằm trong cơ sở dữ liệu nhưng không hiện ra.',
+      ok: 'Xoá vĩnh viễn', danger: true,
+      validate: v => v.value.toLowerCase() === username.toLowerCase() ? '' : 'Tên đăng nhập chưa khớp'
+    });
+    if (typed === null) return;
 
     const token = AdminSession.get();
     if (!token) return;
@@ -565,7 +531,7 @@
         S.callbacks.renderLanding?.();
 
         els.adminStatus.classList.remove('error', 'warn');
-        els.adminStatus.textContent = `Đã lưu • Reset ${S.resetTime} • Khoá Checklist ${S.checklistLockTime}`;
+        els.adminStatus.textContent = `Đã lưu. Làm mới lúc ${S.resetTime}, khoá lúc ${S.checklistLockTime}.`;
       } catch (_) {
         S.saveChecklistLockTime(lockTime);
         els.checklistLockTimeInput.value = S.checklistLockTime;
@@ -584,7 +550,6 @@
     open,
     close,
     renderChecklistEditor: renderAdminChecklistEditor,
-    renderStats: renderAdminStats,
     renderUsers: renderAdminUsers,
     switchTab
   };
@@ -593,7 +558,6 @@
     S.callbacks.openAdmin = open;
     S.callbacks.closeAdmin = close;
     S.callbacks.renderAdminChecklist = renderAdminChecklistEditor;
-    S.callbacks.renderAdminStats = renderAdminStats;
     S.callbacks.renderAdminUsers = renderAdminUsers;
     // renderAdminShop do shop-admin.js tự đăng ký
   }

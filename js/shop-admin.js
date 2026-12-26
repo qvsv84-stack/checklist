@@ -50,15 +50,15 @@
   }
   function effectLabel(type) {
     if (!type) return "";
-    if (type === "fire_particles") return "🔥 Lửa + hạt bay";
-    return "✨ " + type;
+    if (type === "fire_particles") return "Hiệu ứng lửa";
+    return type;
   }
   function actionLabel(type) {
     if (!type) return "";
-    if (type === "phone") return "📱 Nhập SĐT";
-    if (type === "shipping") return "📦 Giao hàng";
-    if (type === "none") return "✅ Xác nhận";
-    return "❓ " + type;
+    if (type === "phone") return "Nhập số điện thoại";
+    if (type === "shipping") return "Giao hàng";
+    if (type === "none") return "Xác nhận";
+    return type;
   }
 
   function showSetupBanner(msg) {
@@ -66,7 +66,7 @@
     if (!banner) {
       banner = document.createElement("div");
       banner.id = "adminShopSetupBanner";
-      banner.style.cssText = "margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#fef2f2;border:1.5px solid #fca5a5;color:#991b1b;font-size:13px;font-weight:800;line-height:1.5;white-space:pre-wrap";
+      banner.className = "admin-banner";
       const view = document.querySelector('[data-admin-view="shop"]');
       if (view) view.insertBefore(banner, view.firstChild);
     }
@@ -82,22 +82,22 @@
     if (_setupChecked) return _setupOk;
     _setupChecked = true;
     const sb = window.__sb;
-    if (!sb) { _setupOk = false; showSetupBanner("❌ Chưa kết nối Supabase"); return false; }
+    if (!sb) { _setupOk = false; showSetupBanner("Chưa kết nối Supabase"); return false; }
     const token = adminToken();
-    if (!token) { _setupOk = false; showSetupBanner("❌ Không có quyền admin"); return false; }
+    if (!token) { _setupOk = false; showSetupBanner("Không có quyền admin"); return false; }
     try {
       const res = await sb.rpc("rpc_admin_shop_list_items", { p_token: token });
       if (res.error) {
         const em = String(res.error.message || res.error).toLowerCase();
         if (em.includes("does not exist") || em.includes("not found") || em.includes("schema cache")) {
           _setupOk = false;
-          showSetupBanner("❌ Chưa chạy SQL migration.");
+          showSetupBanner("Chưa chạy SQL migration.");
           return false;
         }
       }
     } catch (e) {
       _setupOk = false;
-      showSetupBanner("❌ Không gọi được RPC.");
+      showSetupBanner("Không gọi được RPC.");
       return false;
     }
     try {
@@ -106,7 +106,7 @@
         const em = String(cfgRes.error.message || cfgRes.error).toLowerCase();
         if (em.includes("does not exist") || em.includes("not found") || em.includes("schema cache")) {
           _setupOk = false;
-          showSetupBanner("⚠️ Chưa có rpc_admin_shop_get_config.");
+          showSetupBanner("Chưa có rpc_admin_shop_get_config.");
           return false;
         }
       }
@@ -117,7 +117,7 @@
         const em = String(listRes.error.message || listRes.error).toLowerCase();
         if (em.includes("not found") || em.includes("bucket")) {
           _setupOk = false;
-          showSetupBanner("⚠️ Storage bucket '" + BUCKET + "' chưa có.");
+          showSetupBanner("Storage bucket '" + BUCKET + "' chưa có.");
           return false;
         }
       }
@@ -184,10 +184,10 @@
     if (!prev) return;
     if (_uploadedUrl) {
       prev.style.backgroundImage = 'url("' + _uploadedUrl.replace(/"/g, '\\"') + '")';
-      prev.textContent = "";
+      prev.innerHTML = "";
     } else {
       prev.style.backgroundImage = "";
-      prev.textContent = "🖼";
+      prev.innerHTML = UI.icon("image");
     }
   }
 
@@ -215,32 +215,32 @@
       if (it.image_url) {
         imgHtml = '<img src="' + escapeHtml(it.image_url) + '" alt="" loading="lazy">';
       } else if (it.effect_type === "fire_particles") {
-        imgHtml = '<span>🔥</span>';
+        imgHtml = UI.icon('flame');
       } else {
-        imgHtml = '<span>🎁</span>';
+        imgHtml = UI.icon('gift');
       }
       const metaParts = [];
       if (it.category) metaParts.push(escapeHtml(it.category));
       if (it.effect_type) metaParts.push(effectLabel(it.effect_type));
       if (it.action_type) metaParts.push(actionLabel(it.action_type));
-      metaParts.push(Number(it.cost || 0).toLocaleString("vi-VN") + 'đ');
-      const metaText = metaParts.join(' · ');
-      const sysBadge = isSys ? '<span class="admin-shop-system-badge">⚙ Hệ thống</span>' : '';
-      const delBtn = isSys
-        ? '<button class="admin-row-btn disabled-system" data-act="delete-blocked" type="button">🔒 Xoá</button>'
-        : '<button class="admin-row-btn" data-act="delete" data-id="' + escapeHtml(it.id) + '" type="button" style="background:#dc2626;color:#fff;border-color:#dc2626;">Xoá</button>';
+      metaParts.unshift(Number(it.cost || 0).toLocaleString("vi-VN") + 'đ');
+      if (!it.active) metaParts.push('đang ẩn');
+      const metaText = metaParts.join(", ");
+            /* Vật phẩm hệ thống không xoá được nên không có nút Xoá */
+      const delBtn = isSys ? ''
+        : '<button class="admin-row-btn danger" data-act="delete" data-id="' + escapeHtml(it.id) + '" type="button">Xoá</button>';
       row.innerHTML =
         '<span class="admin-shop-thumb">' + imgHtml + '</span>'
-        + '<span class="admin-shop-info">'
-        +   '<span class="admin-row-name">' + escapeHtml(it.name || "") + sysBadge + '</span>'
+        + '<span class="admin-row-info">'
+        +   '<span class="admin-row-name">' + escapeHtml(it.name || "") + '</span>'
         +   '<span class="admin-row-time">' + metaText + '</span>'
         + '</span>'
-        + '<span class="admin-shop-actions">'
+        + '<span class="admin-row-acts">'
         +   '<button class="admin-row-btn' + (it.active ? " checked" : "")
         +     '" data-act="toggle" data-id="' + escapeHtml(it.id) + '" type="button">'
-        +     (it.active ? "Đang bán" : "Đã ẩn") + '</button>'
+        +     (it.active ? "Ẩn" : "Bán lại") + '</button>'
         +   '<button class="admin-row-btn" data-act="edit" data-id="' + escapeHtml(it.id)
-        +     '" type="button" style="background:#3b82f6;color:#fff;border-color:#3b82f6;">Sửa</button>'
+        +     '" type="button">Sửa</button>'
         +   delBtn
         + '</span>';
       box.appendChild(row);
@@ -248,11 +248,6 @@
     box.querySelectorAll("button[data-act]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         const act = btn.dataset.act;
-        if (act === "delete-blocked") {
-          setStatus("Vật phẩm hệ thống không thể xoá.", true);
-          try { Toast && Toast.show && Toast.show("Vật phẩm hệ thống không thể xoá", { type: "warning", duration: 3000 }); } catch(_) {}
-          return;
-        }
         const id = btn.dataset.id;
         if (act === "toggle") toggleItem(id, btn);
         else if (act === "edit") editItem(id);
@@ -304,7 +299,7 @@
     const box = $("adminShopConfigRows");
     if (!box) return;
     if (!_config.length) {
-      box.innerHTML = '<div class="admin-list-empty">Chưa có config</div>';
+      box.innerHTML = '<div class="admin-list-empty">Chưa có mức điểm nào</div>';
       return;
     }
     const order = ["V", "T", "P", "O", "Q", "X", "U"];
@@ -316,20 +311,17 @@
     box.innerHTML = sorted.map(function(c) {
       const k = c.status_key;
       const lbl = c.label || k;
-      const iconMap = { V: "✓", T: "⚡", P: "🌴", O: "—", Q: "❓", X: "⚠️", U: "🥥" };
-      const icon = iconMap[k] || "•";
       const pts = Number(c.points || 0);
       const cls = pts < 0 ? "neg" : (pts > 0 ? "pos" : "zero");
       return ''
         + '<div class="admin-shop-config-row">'
-        +   '<span class="admin-shop-config-icon">' + icon + '</span>'
-        +   '<span class="admin-shop-config-label"><b>' + escapeHtml(k) + '</b> · ' + escapeHtml(lbl) + '</span>'
-        +   '<button class="admin-shop-config-step" data-status="' + escapeHtml(k) + '" data-step="-5" type="button">−</button>'
+        +   '<span class="admin-shop-config-label">' + escapeHtml(lbl) + '</span>'
+        +   '<button class="admin-shop-config-step" data-status="' + escapeHtml(k) + '" data-step="-5" type="button" aria-label="Giảm 5 điểm">−</button>'
         +   '<input class="admin-shop-config-input" type="text" inputmode="text"'
         +     ' data-status="' + escapeHtml(k) + '" value="' + pts + '"'
         +     ' maxlength="5" placeholder="0" autocomplete="off">'
-        +   '<button class="admin-shop-config-step" data-status="' + escapeHtml(k) + '" data-step="5" type="button">+</button>'
-        +   '<span class="admin-shop-config-unit ' + cls + '">/ngày</span>'
+        +   '<button class="admin-shop-config-step" data-status="' + escapeHtml(k) + '" data-step="5" type="button" aria-label="Tăng 5 điểm">+</button>'
+        +   '<span class="admin-shop-config-unit ' + cls + '">đ/ngày</span>'
         + '</div>';
     }).join("");
     box.querySelectorAll(".admin-shop-config-step").forEach(function(btn) {
@@ -404,12 +396,12 @@
         }
       }
       if (fail === 0) {
-        setConfigStatus("Đã lưu " + ok + " cấu hình ✓");
-        try { Toast && Toast.show && Toast.show("Đã lưu cấu hình điểm", { type: "success", duration: 2500 }); } catch(_) {}
+        setConfigStatus("Đã lưu " + ok + " mức điểm");
+        try { Toast && Toast.show && Toast.show("Đã lưu mức điểm", { type: "success", duration: 2500 }); } catch(_) {}
         await loadConfig();
         renderConfigForm();
       } else {
-        setConfigStatus("Lưu " + ok + " OK, " + fail + " lỗi. " + firstErr, true);
+        setConfigStatus("Lưu được " + ok + " mục, lỗi " + fail + " mục. " + firstErr, true);
       }
     } finally {
       if (btn) btn.disabled = false;
@@ -417,7 +409,7 @@
   }
 
   async function resetConfig() {
-    if (!confirm("Khôi phục cấu hình điểm về mặc định?\n\nV=10, T=15, P=10, O=0, Q=0, X=-10")) return;
+    if (!await UI.confirm("Đưa điểm về mặc định?", "Đi làm 10, tăng ca 15, phép 10, nghỉ 0, quên chấm 0, không phép -10.", { ok: "Về mặc định" })) return;
     const defaults = { V: 10, T: 15, P: 10, O: 0, Q: 0, X: -10 };
     const token = adminToken();
     if (!token) return;
@@ -433,8 +425,8 @@
           });
         } catch(_) {}
       }
-      setConfigStatus("Đã khôi phục ✓");
-      try { Toast && Toast.show && Toast.show("Đã khôi phục cấu hình", { type: "success", duration: 2500 }); } catch(_) {}
+      setConfigStatus("Đã về mặc định");
+      try { Toast && Toast.show && Toast.show("Đã đưa điểm về mặc định", { type: "success", duration: 2500 }); } catch(_) {}
       await loadConfig();
       renderConfigForm();
     } finally {
@@ -475,7 +467,7 @@
       if (res.error) throw new Error(res.error.message || String(res.error));
       const d = res.data || {};
       if (d.ok !== true) throw new Error(d.error || "Không tạo được");
-      setStatus("Đã thêm: " + name + " ✓");
+      setStatus("Đã thêm: " + name + "");
       try { Toast && Toast.show && Toast.show("Đã thêm: " + name, { type: "success", duration: 3000 }); } catch(_) {}
       if (nameEl) nameEl.value = "";
       if (costEl) costEl.value = "";
@@ -499,35 +491,26 @@
     const it = _items.find(function(x) { return String(x.id) === String(id); });
     if (!it) return;
     const isSys = !!it.is_system;
-    const newName = prompt((isSys ? "Tên hiệu ứng:" : "Tên vật phẩm:"), it.name || "");
-    if (newName === null) return;
-    const newCost = prompt("Giá điểm:", String(it.cost || 0));
-    if (newCost === null) return;
-    let newCat = it.category || "";
-    let newActionType = it.action_type || "";
-    let newButtonLabel = it.button_label || "";
-    if (!isSys) {
-      const inputCat = prompt("Phân loại:", it.category || "");
-      if (inputCat === null) return;
-      newCat = inputCat;
-      const inputAction = prompt('Loại hành động (phone/shipping/none/clear):', it.action_type || "");
-      if (inputAction === null) return;
-      const trimmed = String(inputAction).trim().toLowerCase();
-      if (trimmed === "clear" || trimmed === "") {
-        newActionType = ""; newButtonLabel = "";
-      } else if (["phone", "shipping", "none"].includes(trimmed)) {
-        newActionType = trimmed;
-        const inputLabel = prompt("Tên nút:", it.button_label || "Sử dụng");
-        if (inputLabel === null) return;
-        newButtonLabel = String(inputLabel).trim();
-        if (!newButtonLabel) return setStatus("Phải đặt tên nút", true);
-      } else {
-        return setStatus("Loại hành động không hợp lệ", true);
-      }
-    }
-    const cost = parseInt(String(newCost).replace(/\D/g, ""), 10);
-    if (!Number.isFinite(cost) || cost < 0 || cost > 1000000) return setStatus("Giá không hợp lệ", true);
-    if (!newName.trim()) return setStatus("Tên không được rỗng", true);
+    const readCost = v => /^\d+$/.test(v.cost.replace(/[.,\s]/g, "")) ? Number(v.cost.replace(/[.,\s]/g, "")) : NaN;
+    const fields = [
+      { name: "name", label: isSys ? "Tên hiệu ứng" : "Tên vật phẩm", value: it.name, maxlength: 100 },
+      { name: "cost", label: "Giá điểm", value: String(it.cost || 0), maxlength: 9, inputmode: "numeric" }
+    ];
+    if (!isSys) fields.push(
+      { name: "category", label: "Phân loại", value: it.category || "", maxlength: 50 },
+      { name: "action", label: "Khi người đổi bấm nhận", value: it.action_type || "", options: [
+        ["", "Không cần làm gì"], ["phone", "Nhập số điện thoại"], ["shipping", "Nhập địa chỉ giao hàng"], ["none", "Chỉ xác nhận"]] },
+      { name: "button", label: "Tên nút nhận", value: it.button_label || "", maxlength: 30, hint: "Cần có nếu người đổi phải bấm nhận" }
+    );
+    const v = await UI.dialog({
+      title: "Sửa vật phẩm", ok: "Lưu", fields,
+      validate: v => !v.name ? "Bạn chưa nhập tên"
+        : !(readCost(v) <= 1000000) ? "Giá điểm phải là số từ 0 đến 1.000.000"
+        : v.action && !v.button ? "Bạn chưa nhập tên nút nhận" : ""
+    });
+    if (!v) return;
+    const newName = v.name, cost = readCost(v), newCat = v.category || "";
+    const newActionType = v.action || "", newButtonLabel = newActionType ? v.button : "";
     const token = adminToken();
     if (!token) return;
     const sb = window.__sb;
@@ -545,7 +528,7 @@
       if (res.error) throw res.error;
       const d = res.data || {};
       if (d.ok !== true) throw new Error(d.error || "Không lưu được");
-      setStatus("Đã cập nhật ✓");
+      setStatus("Đã cập nhật");
       await loadItems();
       renderCategoryList();
       renderItems();
@@ -589,7 +572,7 @@
       setStatus("Vật phẩm hệ thống không thể xoá", true);
       return;
     }
-    if (!confirm('Xoá VĨNH VIỄN "' + it.name + '"?')) return;
+    if (!await UI.confirm("Xoá " + it.name + "?", "Vật phẩm sẽ bị xoá vĩnh viễn, không hoàn tác được.", { ok: "Xoá", danger: true })) return;
     const token = adminToken();
     if (!token) return;
     const sb = window.__sb;
@@ -599,7 +582,7 @@
       if (res.error) throw res.error;
       const d = res.data || {};
       if (d.ok !== true) throw new Error(d.error || "Không xoá được");
-      setStatus("Đã xoá ✓");
+      setStatus("Đã xoá");
       await loadItems();
       renderItems();
     } catch(e) {
@@ -627,20 +610,17 @@
       if (!f) return;
       _uploading = true;
       imgBtn.disabled = true;
-      const oldLabel = imgBtn.textContent;
-      imgBtn.textContent = "⏳ Đang upload…";
       setStatus("Đang xử lý ảnh…");
       try {
         const url = await uploadItemImage(f);
         _uploadedUrl = url || "";
         updatePreview();
-        setStatus("Đã upload ảnh ✓");
+        setStatus("Đã tải ảnh lên");
       } catch(err) {
-        setStatus("Lỗi upload: " + (err.message || err), true);
+        setStatus("Lỗi tải ảnh: " + (err.message || err), true);
       } finally {
         _uploading = false;
         imgBtn.disabled = false;
-        imgBtn.textContent = oldLabel;
         try { imgInput.value = ""; } catch(_) {}
       }
     });
@@ -666,7 +646,7 @@
     const ok = await checkSetup();
     if (!ok) {
       const box = $("adminShopRows");
-      if (box) box.innerHTML = '<div class="admin-list-empty">Chưa setup</div>';
+      if (box) box.innerHTML = '<div class="admin-list-empty">Chưa thiết lập</div>';
       return;
     }
     const box = $("adminShopRows");
@@ -694,5 +674,5 @@
   setTimeout(tryWire, 500);
   setTimeout(tryWire, 1500);
 
-  log("v1.5 ready ✓");
+  log("v1.5 ready");
 })();

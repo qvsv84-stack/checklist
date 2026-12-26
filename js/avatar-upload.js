@@ -73,18 +73,17 @@
 
     const user = getAuthUser();
     if (!user) { setStatus("Vui lòng đăng nhập"); return; }
-    if (!user.displayName) { setStatus("Tài khoản chưa có display_name"); return; }
+    if (!user.displayName) { setStatus("Tài khoản chưa có tên hiển thị"); return; }
     if (!file) return;
 
     if (file.size > MAX_SIZE) { setStatus("Ảnh quá 5MB — chọn ảnh nhỏ hơn"); return; }
     if (ALLOWED.indexOf(file.type) < 0) { setStatus("Chỉ nhận JPG / PNG / WebP"); return; }
 
     const sb = window.__sb;
-    if (!sb || !sb.storage) { setStatus("Chưa kết nối Supabase Storage"); return; }
+    if (!sb || !sb.storage) { setStatus("Chưa kết nối máy chủ"); return; }
 
     uploading = true;
     btn.disabled = true;
-    btn.textContent = "⏳";
 
     try {
       /* 1. Resize */
@@ -92,7 +91,7 @@
       const blob = await resizeImage(file, TARGET_SIZE);
 
       /* 2. Upload Storage — path = {uid}.jpg */
-      setStatus("Đang upload…");
+      setStatus("Đang tải ảnh lên…");
       const path = user.id + ".jpg";
       const upRes = await sb.storage
         .from("avatars")
@@ -121,7 +120,7 @@
 
       if (rpcRes.error) throw rpcRes.error;
       const d = rpcRes.data;
-      if (!d || d.ok !== true) throw new Error((d && d.error) || "Không lưu được avatar");
+      if (!d || d.ok !== true) throw new Error((d && d.error) || "Không lưu được ảnh");
 
       /* 5. Update cache + broadcast */
       try {
@@ -136,14 +135,13 @@
         }));
       } catch(_) {}
 
-      setStatus("Đã đổi avatar ✓");
+      setStatus("Đã đổi ảnh đại diện ✓");
     } catch(e){
       console.error("[AV] upload error", e);
-      setStatus("Lỗi: " + (e.message || "Không up được avatar"));
+      setStatus("Lỗi: " + (e.message || "Không tải được ảnh lên"));
     } finally {
       uploading = false;
       btn.disabled = false;
-      btn.textContent = "📷";
       try { input.value = ""; } catch(_) {}
     }
   }

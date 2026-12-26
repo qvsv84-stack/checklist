@@ -26,8 +26,6 @@
   var KEY_LYR     = "site_lyrics";
   var KEY_MUSIC   = "site_music";
 
-  var HINT_TITLE  = "srank_h_t_v3";
-  var HINT_LYR    = "srank_h_l_v3";
 
   var RPC_GET     = "rpc_get_site_setting";
   var RPC_SET     = "rpc_set_site_setting";
@@ -35,6 +33,9 @@
   var LONG_PRESS_MS   = 650;
   var RPC_TIMEOUT     = 15000;
   var EXTRACT_TIMEOUT = 30000;
+
+  /* 0 là giá trị hợp lệ (tắt tiếng), chỉ dùng 0.4 khi chưa có số */
+  function volumeOf(v) { var n = parseFloat(v); return isFinite(n) ? n : 0.4; }
 
   var state = {
     title:  { line1: "", line2: "" },
@@ -180,7 +181,7 @@
     return {
       url: String(state.music.url || ""),
       sourceUrl: String(state.music.sourceUrl || ""),
-      volume: Number(state.music.volume) || 0.4,
+      volume: volumeOf(state.music.volume),
       updatedAt: Number(state.music.updatedAt) || 0
     };
   }
@@ -190,7 +191,7 @@
     if (!o || typeof o.url !== "string") return false;
     state.music.url = o.url;
     state.music.sourceUrl = typeof o.sourceUrl === "string" ? o.sourceUrl : "";
-    state.music.volume = Number(o.volume) || 0.4;
+    state.music.volume = volumeOf(o.volume);
     state.music.updatedAt = Number(o.updatedAt) || 0;
     return true;
   }
@@ -211,7 +212,7 @@
       if (!o || typeof o.url !== "string") return false;
       var nu = o.url;
       var ns = typeof o.sourceUrl === "string" ? o.sourceUrl : "";
-      var nv = Number(o.volume) || 0.4;
+      var nv = volumeOf(o.volume);
       var nt = Number(o.updatedAt) || 0;
       var changed = (nu !== state.music.url) || (ns !== state.music.sourceUrl) ||
                     (nv !== state.music.volume) || (nt !== state.music.updatedAt);
@@ -269,15 +270,15 @@
           body: "url=" + encodeURIComponent(url) + "&hd=1"
         })
           .then(function (r) {
-            if (!r.ok) throw new Error("TikWM tra ve loi " + r.status);
+            if (!r.ok) throw new Error("Dịch vụ lấy nhạc TikTok báo lỗi " + r.status);
             return r.json();
           })
           .then(function (data) {
             if (!data || data.code !== 0) {
-              throw new Error((data && data.msg) || "TikTok API tu choi link nay");
+              throw new Error((data && data.msg) || "TikTok không cho lấy nhạc từ link này");
             }
             var musicUrl = data.data && data.data.music;
-            if (!musicUrl) throw new Error("Khong tim thay audio trong video nay");
+            if (!musicUrl) throw new Error("Không tìm thấy nhạc trong video này");
             return { directUrl: musicUrl, sourceUrl: url };
           }),
         EXTRACT_TIMEOUT,
@@ -287,7 +288,7 @@
 
     if (isYouTube(url)) {
       return Promise.reject(
-        new Error("Link YouTube can API extractor rieng. Hay dan link MP3 truc tiep hoac dung TikTok.")
+        new Error("Chưa hỗ trợ link YouTube. Hãy dán link TikTok hoặc link .mp3.")
       );
     }
 
@@ -332,12 +333,12 @@
   function rpcSave(key, value) {
     var sb = window.__sb;
     if (!sb || typeof sb.rpc !== "function") {
-      return Promise.reject(new Error("Khong co ket noi server"));
+      return Promise.reject(new Error("Chưa kết nối máy chủ"));
     }
     return withTimeout(sb.rpc(RPC_SET, { p_key: key, p_value: value }), RPC_TIMEOUT, "rpc_set:" + key)
       .then(function (res) {
         if (!res || res.error) {
-          throw new Error((res && res.error && res.error.message) || "Server tu choi");
+          throw new Error((res && res.error && res.error.message) || "Máy chủ từ chối");
         }
         return true;
       });
@@ -372,6 +373,14 @@
     if (el) el.remove();
   }
 
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var ov = document.getElementById("bdContentEditorOverlay") || document.getElementById("bdTitleEditorOverlay");
+    if (!ov) return;
+    e.stopImmediatePropagation();
+    ov.remove();
+  }, true);
+
   // ---- CONTENT DIALOG ----
   function openContentEditor() {
     if (!isAdmin()) return;
@@ -379,59 +388,22 @@
 
     var ov = document.createElement("div");
     ov.id = "bdContentEditorOverlay";
-    ov.style.cssText =
-      "position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);" +
-      "backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);" +
-      "display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
-
+    ov.className = "sheet-overlay ui-dialog show";
     ov.innerHTML =
-      '<div style="background:#fff;border-radius:16px;padding:20px;width:100%;max-width:440px;' +
-      'box-shadow:0 20px 60px rgba(0,0,0,.3);max-height:90vh;overflow-y:auto;">' +
-
-      '<div style="font-size:16px;font-weight:900;margin-bottom:4px;color:#333;">Noi dung Landing</div>' +
-      '<div style="font-size:12px;color:#888;margin-bottom:14px;">Loi bai hat + nhac nen - Ap dung cho moi nguoi</div>' +
-
-      '<div style="font-size:12px;font-weight:800;color:#4a3520;margin-bottom:6px;">Loi bai hat</div>' +
-      '<div style="font-size:11px;color:#888;margin-bottom:6px;">Moi cau cach nhau bang dau cham (.). De trong de tat.</div>' +
-      '<textarea id="bdLyricsRaw" rows="5" placeholder="VD: Yeu em nhieu lam. Anh nho em vo cung." ' +
-      'style="width:100%;padding:10px 12px;border:2px solid #e0e0e0;border-radius:8px;font-size:13px;' +
-      'font-weight:600;line-height:1.5;margin-bottom:6px;box-sizing:border-box;resize:vertical;font-family:inherit;"></textarea>' +
-      '<div id="bdLyricsPreview" style="font-size:11px;color:#8a6a3a;margin-bottom:14px;min-height:14px;"></div>' +
-
-      '<div style="font-size:12px;font-weight:800;color:#4a3520;margin-bottom:6px;">Nhac nen</div>' +
-      '<div style="font-size:11px;color:#888;margin-bottom:6px;">Dan link TikTok / MP3 truc tiep (.mp3, .m4a...)</div>' +
-
-      '<div id="bdMusicStatus" style="font-size:11px;color:#666;margin-bottom:8px;padding:8px 10px;' +
-      'background:#f5f7fa;border-radius:6px;word-break:break-all;"></div>' +
-
-      '<input id="bdMusicUrlInput" type="text" placeholder="https://vt.tiktok.com/... hoac https://.../music.mp3" ' +
-      'style="width:100%;padding:10px 12px;border:2px solid #e0e0e0;border-radius:8px;font-size:13px;' +
-      'font-weight:600;margin-bottom:8px;box-sizing:border-box;font-family:inherit;">' +
-
-      '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
-      '<button id="bdMusicClearBtn" type="button" style="padding:10px 14px;border:2px solid #e74c3c;' +
-      'background:#fff;border-radius:8px;font-weight:800;font-size:12px;color:#e74c3c;cursor:pointer;">Xoa nhac</button>' +
-      '<div style="flex:1;font-size:10px;color:#999;display:flex;align-items:center;line-height:1.3;">' +
-      'TikTok mp3 co the het han sau vai gio. Neu nhac tat, mo editor luu lai.' +
-      '</div>' +
-      '</div>' +
-
-      '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">' +
-      '<span style="font-size:11px;font-weight:800;color:#666;min-width:56px;">Am luong</span>' +
-      '<input id="bdMusicVolume" type="range" min="0" max="100" step="5" value="40" ' +
-      'style="flex:1;accent-color:#4fa370;">' +
-      '<span id="bdMusicVolLabel" style="font-size:11px;font-weight:900;color:#4fa370;min-width:34px;text-align:right;">40%</span>' +
-      '</div>' +
-
-      '<div id="bdContentMsg" style="font-size:12px;margin-bottom:12px;min-height:16px;"></div>' +
-
-      '<div style="display:flex;gap:8px;">' +
-      '<button id="bdContentCancel" type="button" style="flex:1;padding:12px;border:2px solid #e0e0e0;' +
-      'background:#fff;border-radius:10px;font-weight:800;font-size:14px;cursor:pointer;color:#666;">Huy</button>' +
-      '<button id="bdContentSave" type="button" style="flex:1;padding:12px;border:0;' +
-      'background:linear-gradient(135deg,#4fa370,#3d8b5f);border-radius:10px;font-weight:900;' +
-      'font-size:14px;color:#fff;cursor:pointer;">Luu</button>' +
-      '</div></div>';
+      '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bdContentTitle">' +
+      '<h2 id="bdContentTitle">Lời chạy và nhạc nền</h2><p class="ui-text">Áp dụng cho mọi người ở trang chủ.</p>' +
+      '<div class="field"><label for="bdLyricsRaw">Lời chạy</label>' +
+      '<textarea id="bdLyricsRaw" rows="4" placeholder="Yêu em nhiều lắm. Anh nhớ em vô cùng."></textarea>' +
+      '<p>Mỗi câu kết thúc bằng dấu chấm. Để trống thì hiện đồng hồ đếm ngược.</p><p id="bdLyricsPreview"></p></div>' +
+      '<div class="field"><label for="bdMusicUrlInput">Nhạc nền</label>' +
+      '<input id="bdMusicUrlInput" type="text" placeholder="Link TikTok hoặc link .mp3" autocomplete="off">' +
+      '<p id="bdMusicStatus"></p><p>Nhạc lấy từ TikTok có thể hết hạn sau vài giờ. Nếu nhạc tắt, mở lại đây và bấm Lưu.</p>' +
+      '<button id="bdMusicClearBtn" type="button" class="text-btn">Bỏ nhạc</button></div>' +
+      '<div class="field"><label for="bdMusicVolume">Âm lượng <span id="bdMusicVolLabel">40%</span></label>' +
+      '<input id="bdMusicVolume" type="range" min="0" max="100" step="5" value="40"></div>' +
+      '<p id="bdContentMsg" class="ui-error" role="alert"></p>' +
+      '<div class="sheet-row"><button id="bdContentCancel" type="button" class="btn btn-soft">Huỷ</button>' +
+      '<button id="bdContentSave" type="button" class="btn btn-main">Lưu</button></div></div>';
 
     document.body.appendChild(ov);
 
@@ -448,13 +420,13 @@
 
     ta.value = state.lyrics.raw || "";
     urlInput.value = state.music.sourceUrl || state.music.url || "";
-    volInput.value = Math.round((state.music.volume || 0.4) * 100);
+    volInput.value = Math.round(volumeOf(state.music.volume) * 100);
     volLabel.textContent = volInput.value + "%";
 
     function updateLyricsPreview() {
       var raw = String(ta.value || "").trim();
       if (!raw) {
-        prev.textContent = "- Trong: se hien countdown khoa Checklist -";
+        prev.textContent = "";
         return;
       }
       var parts = raw.split(/[.\u3002]/);
@@ -463,23 +435,19 @@
         var t = parts[i].trim();
         if (t.length > 0) arr.push(t);
       }
-      if (arr.length === 0) { prev.textContent = "- Trong -"; return; }
+      if (arr.length === 0) { prev.textContent = ""; return; }
       var sample = arr[0];
-      prev.textContent = arr.length + ' cau - VD: "' + sample.slice(0, 40) + (sample.length > 40 ? "..." : "") + '"';
+      prev.textContent = arr.length + ' câu, ví dụ: "' + sample.slice(0, 40) + (sample.length > 40 ? "..." : "") + '"';
     }
 
     function updateMusicStatus() {
       if (state.music.sourceUrl && state.music.url && state.music.sourceUrl !== state.music.url) {
         statusEl.innerHTML =
-          "Dang dung: <b>" + esc(shortUrl(state.music.sourceUrl)) + "</b><br>" +
-          "<span style='font-size:10px;color:#999;'>-> " + esc(shortUrl(state.music.url)) + "</span>";
-        statusEl.style.color = "#4fa370";
+          "Đang dùng: <b>" + esc(shortUrl(state.music.sourceUrl)) + "</b>";
       } else if (state.music.url) {
-        statusEl.innerHTML = "Dang dung: <b>" + esc(shortUrl(state.music.url)) + "</b>";
-        statusEl.style.color = "#4fa370";
+        statusEl.innerHTML = "Đang dùng: <b>" + esc(shortUrl(state.music.url)) + "</b>";
       } else {
-        statusEl.textContent = "- Chua co nhac -";
-        statusEl.style.color = "#888";
+        statusEl.textContent = "Chưa có nhạc.";
       }
     }
 
@@ -505,9 +473,8 @@
       var newUrl = String(urlInput.value || "").trim();
 
       btnSave.disabled = true;
-      btnSave.textContent = "Dang luu...";
+      btnSave.textContent = "Đang lưu…";
       msg.textContent = "";
-      msg.style.color = "#666";
 
       var backup = {
         lyrics: state.lyrics.raw,
@@ -525,7 +492,7 @@
           ? Promise.resolve({ directUrl: "", sourceUrl: "" })
           : Promise.resolve(null);
       } else if (urlChanged) {
-        msg.textContent = "Dang xu ly link nhac...";
+        msg.textContent = "Đang xử lý link nhạc…";
         extractPromise = extractMusicUrl(newUrl);
       } else {
         extractPromise = Promise.resolve(null);
@@ -550,8 +517,7 @@
           saveMusicCache();
           emit("bdLyricsChanged");
           emit("bdMusicChanged");
-          msg.textContent = "Da luu";
-          msg.style.color = "#4fa370";
+          msg.textContent = "Đã lưu";
           setTimeout(function () { ov.remove(); }, 700);
         })
         .catch(function (e) {
@@ -560,10 +526,9 @@
           state.music.url = backup.url;
           state.music.sourceUrl = backup.sourceUrl;
           state.music.updatedAt = backup.updatedAt;
-          msg.textContent = "Loi: " + (e && e.message ? e.message : "Khong luu duoc");
-          msg.style.color = "#e74c3c";
+          msg.textContent = "Lỗi: " + (e && e.message ? e.message : "không lưu được");
           btnSave.disabled = false;
-          btnSave.textContent = "Luu";
+          btnSave.textContent = "Lưu";
         });
     };
   }
@@ -575,24 +540,15 @@
 
     var ov = document.createElement("div");
     ov.id = "bdTitleEditorOverlay";
-    ov.style.cssText =
-      "position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);" +
-      "backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);" +
-      "display:flex;align-items:center;justify-content:center;padding:20px;";
-
+    ov.className = "sheet-overlay ui-dialog show";
     ov.innerHTML =
-      '<div style="background:#fff;border-radius:16px;padding:20px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.3);">' +
-      '<div style="font-size:16px;font-weight:900;margin-bottom:4px;color:#333;">Sua tieu de</div>' +
-      '<div style="font-size:12px;color:#888;margin-bottom:14px;">Ap dung cho tat ca - De trong ca 2 dong de an</div>' +
-      '<label style="display:block;font-size:11px;font-weight:800;color:#666;margin-bottom:4px;">Dong 1</label>' +
-      '<input id="bdTitleL1" type="text" maxlength="40" style="width:100%;padding:10px 12px;border:2px solid #e0e0e0;border-radius:8px;font-size:14px;font-weight:700;margin-bottom:12px;box-sizing:border-box;">' +
-      '<label style="display:block;font-size:11px;font-weight:800;color:#666;margin-bottom:4px;">Dong 2 (co the trong)</label>' +
-      '<input id="bdTitleL2" type="text" maxlength="40" style="width:100%;padding:10px 12px;border:2px solid #e0e0e0;border-radius:8px;font-size:14px;font-weight:700;margin-bottom:16px;box-sizing:border-box;">' +
-      '<div id="bdTitleMsg" style="font-size:12px;margin-bottom:12px;min-height:16px;"></div>' +
-      '<div style="display:flex;gap:8px;">' +
-      '<button id="bdTitleCancel" type="button" style="flex:1;padding:12px;border:2px solid #e0e0e0;background:#fff;border-radius:10px;font-weight:800;font-size:14px;cursor:pointer;color:#666;">Huy</button>' +
-      '<button id="bdTitleSave" type="button" style="flex:1;padding:12px;border:0;background:linear-gradient(135deg,#4fa370,#3d8b5f);border-radius:10px;font-weight:900;font-size:14px;color:#fff;cursor:pointer;">Luu</button>' +
-      '</div></div>';
+      '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bdTitleHead">' +
+      '<h2 id="bdTitleHead">Tiêu đề trang chủ</h2><p class="ui-text">Áp dụng cho mọi người. Để trống cả hai dòng thì hiện lời chào theo giờ.</p>' +
+      '<div class="field"><label for="bdTitleL1">Dòng 1</label><input id="bdTitleL1" type="text" maxlength="40" autocomplete="off"></div>' +
+      '<div class="field"><label for="bdTitleL2">Dòng 2</label><input id="bdTitleL2" type="text" maxlength="40" autocomplete="off"></div>' +
+      '<p id="bdTitleMsg" class="ui-error" role="alert"></p>' +
+      '<div class="sheet-row"><button id="bdTitleCancel" type="button" class="btn btn-soft">Huỷ</button>' +
+      '<button id="bdTitleSave" type="button" class="btn btn-main">Lưu</button></div></div>';
 
     document.body.appendChild(ov);
 
@@ -613,7 +569,7 @@
       var l1 = inp1.value.trim();
       var l2 = inp2.value.trim();
       btnS.disabled = true;
-      btnS.textContent = "Dang luu...";
+      btnS.textContent = "Đang lưu…";
       msg.textContent = "";
 
       var backup = { line1: state.title.line1, line2: state.title.line2 };
@@ -624,17 +580,15 @@
         .then(function () {
           saveTitleCache();
           emit("bdTitleChanged");
-          msg.textContent = (!l1 && !l2) ? "Da xoa tieu de" : "Da luu";
-          msg.style.color = "#4fa370";
+          msg.textContent = (!l1 && !l2) ? "Đã xoá tiêu đề" : "Đã lưu";
           setTimeout(function () { ov.remove(); }, 700);
         })
         .catch(function (e) {
           state.title.line1 = backup.line1;
           state.title.line2 = backup.line2;
-          msg.textContent = "Loi: " + (e && e.message ? e.message : "khong luu duoc");
-          msg.style.color = "#e74c3c";
+          msg.textContent = "Lỗi: " + (e && e.message ? e.message : "không lưu được");
           btnS.disabled = false;
-          btnS.textContent = "Luu";
+          btnS.textContent = "Lưu";
         });
     };
   }
@@ -691,22 +645,6 @@
     bindLongPress(".landing-lyric, .birthday-countdown", openContentEditor);
   }
 
-  // ---- HINT ----
-  function showHint(key, text) {
-    if (!isAdmin()) return;
-    try {
-      if (localStorage.getItem(key) === "1") return;
-      localStorage.setItem(key, "1");
-    } catch (e) {}
-    setTimeout(function () {
-      try {
-        if (window.Toast && window.Toast.show) {
-          window.Toast.show(text, { type: "info", duration: 3200 });
-        }
-      } catch (e) {}
-    }, 2500);
-  }
-
   // ---- SELF TEST ----
   window.__bdTitleSelfTest = function () {
     console.log("=== bdTitle SELF TEST ===");
@@ -743,8 +681,6 @@
       if (r[0]) emit("bdTitleChanged");
       if (r[1]) emit("bdLyricsChanged");
       if (r[2]) emit("bdMusicChanged");
-      showHint(HINT_TITLE, "Nhan giu tieu de de sua");
-      showHint(HINT_LYR, "Nhan giu countdown/lyric de them loi + nhac");
     });
 
     document.addEventListener("visibilitychange", function () {

@@ -324,8 +324,8 @@
     const rect = cta.getBoundingClientRect();
     const c = center(rect);
     const showCard = hideCard(name);
-    const setCta = on => ['opacity', 'pointer-events'].forEach(p =>
-      on ? cta.style.removeProperty(p) : cta.style.setProperty(p, p === 'opacity' ? '0' : 'none', 'important'));
+    /* Ẩn cả khu vực nút: landing vẽ lại nút giữa chừng cũng không lộ kết quả sớm */
+    const setCta = on => document.documentElement.classList.toggle('ckfx-busy', !on);
     let coin = null, scene = null;
 
     try {
@@ -356,6 +356,7 @@
 
       /* 3. Thành công */
       const card = findCard(name);
+      if (card) card.scrollIntoView({ block: 'center' });
       const rank = cardRank(card);
       const court = window.AttendanceCourt;
 

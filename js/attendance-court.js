@@ -283,7 +283,7 @@
   }
 
   function buildCharacterHTML(person, rank) {
-    if (!FIGURES[rank] || !person) return '';
+    if (!person) return `<div class="ac-char ac-char-vacant ac-vacant-${rank}"><div class="ac-plinth"><div class="ac-rank">${rank}</div><div class="ac-char-name">Còn trống</div></div></div>`;
     const name = pickName(person);
     const time = pickTime(person);
     const rawName = String(person.name || name).trim();
@@ -301,7 +301,6 @@
 
   function buildPodiumHTML(top3) {
     const list = (Array.isArray(top3) ? top3 : []).filter(Boolean).slice(0, 3);
-    if (!list.length) return '';
     return `<div class="ac-podium">
       <div class="ac-slot ac-slot-2">${buildCharacterHTML(list[1], 2)}</div>
       <div class="ac-slot ac-slot-1">${buildCharacterHTML(list[0], 1)}</div>
@@ -309,29 +308,11 @@
     </div>`;
   }
 
-  /* ---------- 4. RENDER TRỰC TIẾP VÀO DOM (cho #attendanceCourt nếu dùng) ---------- */
-  function render(container, data) {
-    if (!container) return;
-    const list = (Array.isArray(data) ? data : []).filter(Boolean).slice(0, 3);
-    container.classList.add('ac-court-wrap');
-
-    if (!list.length) {
-      container.innerHTML = '<div class="ac-empty">Chưa có ai chấm công hôm nay</div>';
-      return;
-    }
-
-    container.innerHTML =
-      `<div class="ac-court-title">⭐ Top chấm công sớm nhất</div>` +
-      buildPodiumHTML(list);
-  }
-
   window.AttendanceCourt = {
     __v2: true,
     __v3: true,
     buildPodiumHTML: buildPodiumHTML,
     buildFigureHTML: buildFigureHTML,
-    getTitle: rank => (FIGURES[rank] ? FIGURES[rank].title : ''),
-    render: render,
-    update: render
+    getTitle: rank => (FIGURES[rank] ? FIGURES[rank].title : '')
   };
 })();

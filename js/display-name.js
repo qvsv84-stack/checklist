@@ -129,51 +129,24 @@
     return '';
   }
 
-  function openDialog() {
+  async function openDialog() {
     const name = currentName();
-    if (!name) {
-      alert('Không tìm thấy tên định danh.\nHãy chấm công (Câu 1) trước rồi đổi tên.');
-      return;
-    }
+    if (!name) { Toast.show('Hãy đăng nhập trước khi đổi tên', { type: 'warning', duration: 3000 }); return; }
     const current = get(name);
-    const next = prompt(
-      'Tên hiển thị của bạn\n(hiện tại: "' + current + '")\n\nTối đa 40 ký tự, mọi người đều thấy:',
-      current === name ? '' : current
-    );
-    if (next === null) return;
-    const val = String(next).trim();
-    if (!val) { alert('Tên không được rỗng'); return; }
-    if (val === current) return;
-
-    set(name, val)
-      .then(function(){
-        if (window.Toast) {
-          Toast.show('Đã đổi tên hiển thị ✓', { type: 'success', duration: 2400 });
-        }
-        console.log('[DN] renamed', name, '→', val);
-      })
-      .catch(function(e){
-        alert('Lỗi: ' + (e.message || e));
-      });
+    const val = await UI.prompt('Đổi tên hiển thị', {
+      label: 'Tên hiển thị', value: current, maxlength: 40, hint: 'Tối đa 40 ký tự, mọi người đều thấy'
+    }, { ok: 'Lưu tên', validate: v => v.value ? '' : 'Bạn chưa nhập tên' });
+    if (val === null || val === current) return;
+    try {
+      await set(name, val);
+      Toast.show('Đã đổi tên hiển thị', { type: 'success', duration: 2400 });
+    } catch (e) {
+      Toast.show('Không đổi được tên: ' + (e.message || e), { type: 'error', duration: 4000 });
+    }
   }
 
   function bindButton() {
-    let btn = document.getElementById('displayNameBtn');
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.id = 'displayNameBtn';
-      btn.type = 'button';
-      btn.hidden = true;
-      btn.style.display = 'none';
-      document.body.appendChild(btn);
-    }
-    if (!btn.__dnBound) {
-      btn.__dnBound = true;
-      btn.addEventListener('click', function(e){
-        e.preventDefault(); e.stopPropagation();
-        openDialog();
-      });
-    }
+    document.getElementById('displayNameBtn').addEventListener('click', openDialog);
   }
 
   function boot() {

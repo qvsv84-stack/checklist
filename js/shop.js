@@ -1,15 +1,6 @@
 /* =========================================================
-   SHOP VIEW — v2.5 (Lazy init)
-   ---------------------------------------------------------
-   v2.5 FIX (web chậm):
-   ✅ KHÔNG tạo DOM shop khi boot → tiết kiệm ~500 DOM nodes
-   ✅ DOM chỉ được tạo khi user mở shop lần đầu
-   ✅ Guard sync(): skip nếu shopPage chưa tồn tại
-   ✅ Vẫn register __openShop ngay → CTA click vẫn work
-   v2.4:
-   - Spin feed dispatch event
-   v2.3:
-   - Spin speed ổn định
+   SHOP VIEW — cửa hàng, bộ sưu tập và vòng quay.
+   Nội dung #shopPage chỉ được dựng khi người dùng mở shop lần đầu.
    ========================================================= */
 (function(){
   "use strict";
@@ -42,8 +33,6 @@
     timer: null
   };
 
-  const _avatarCache = new Map();
-
   function log(...a) { console.log("[Shop]", ...a); }
   function setStatus(m) {
     try { if (window.SRank && window.SRank.setStatus) window.SRank.setStatus(m); } catch(_) {}
@@ -56,22 +45,6 @@
   function displayName(name) {
     try { if (window.DN) return window.DN(name) || name; } catch(_) {}
     return name || "";
-  }
-  function initialOf(name) {
-    const s = String(name || "").trim();
-    return s ? s.slice(0, 1).toUpperCase() : "?";
-  }
-  function avatarUrl(name) {
-    if (_avatarCache.has(name)) return _avatarCache.get(name);
-    let u = "";
-    try {
-      if (typeof window.getAvatarUrl === "function") u = window.getAvatarUrl(name) || "";
-      else if (window.SRank && typeof window.SRank.getAvatarUrl === "function") {
-        u = window.SRank.getAvatarUrl(name) || "";
-      }
-    } catch(_) {}
-    _avatarCache.set(name, u);
-    return u;
   }
   function formatPoints(n) {
     const v = Number(n) || 0;
@@ -99,142 +72,72 @@
      ENSURE PAGE — chỉ gọi khi user mở shop lần đầu
      ═══════════════════════════════════════════════════════ */
   function ensurePage() {
-    let page = $(PAGE_ID);
-    if (page) return page;
-    page = document.createElement("section");
-    page.id = PAGE_ID;
-    page.setAttribute("aria-label", "Shop thưởng");
-    page.setAttribute("aria-hidden", "true");
+    const page = $(PAGE_ID);
+    if (S.pageCreated) return page;
     page.innerHTML = `
-      <header class="shop-head">
-        <button class="shop-head-btn" id="shopBack" type="button" aria-label="Đóng">←</button>
-        <div class="shop-head-title">
-          <span class="shop-kicker">HỆ THỐNG THẦN HÀO</span>
-          <span class="shop-title">Shop thưởng</span>
+      <header class="page-head"><div class="wrap">
+        <div class="page-title"><h1>Shop thưởng</h1>
+          <button class="round-btn" id="shopSync" type="button" aria-label="Đồng bộ">${UI.icon("sync")}</button></div>
+        <div class="shop-wallet">
+          <div id="shopUserAvatarWrap"><span class="avatar avatar-lg" id="shopUserAvatar"></span></div>
+          <div class="shop-avail"><span>Điểm khả dụng</span><b id="shopPointsAvail">0đ</b></div>
+          <dl class="shop-sums"><div><dt>Kiếm được</dt><dd id="shopPointsEarn">0đ</dd></div><div><dt>Đã tiêu</dt><dd id="shopPointsSpent">0đ</dd></div></dl>
         </div>
-        <button class="shop-head-btn" id="shopSync" type="button" aria-label="Đồng bộ">↻</button>
-      </header>
-      <div class="shop-body" id="shopBody">
-        <div class="shop-user-card" id="shopUserCard">
-          <div class="shop-user-top">
-            <div class="shop-user-avatar-wrap" id="shopUserAvatarWrap">
-              <div class="shop-user-avatar" id="shopUserAvatar">?</div>
-            </div>
-            <div class="shop-user-info">
-              <div class="shop-user-name" id="shopUserName">Đang tải…</div>
-              <div class="shop-user-month" id="shopUserMonth"></div>
-            </div>
-          </div>
-          <div class="shop-user-points-row">
-            <div class="shop-points-cell">
-              <div class="shop-points-num shop-points-num-earn" id="shopPointsEarn">0đ</div>
-              <div class="shop-points-label">Kiếm được</div>
-            </div>
-            <div class="shop-points-cell">
-              <div class="shop-points-num shop-points-num-spent" id="shopPointsSpent">0đ</div>
-              <div class="shop-points-label">Đã tiêu</div>
-            </div>
-            <div class="shop-points-cell shop-points-cell-main">
-              <div class="shop-points-num shop-points-num-avail" id="shopPointsAvail">0đ</div>
-              <div class="shop-points-label">Khả dụng</div>
-            </div>
-          </div>
-          <div class="shop-points-detail" id="shopPointsDetail"></div>
+        <p class="shop-detail"><span id="shopUserMonth"></span><span id="shopPointsDetail"></span></p>
+        <div class="tabs" id="shopTabs">
+          <button class="shop-tab active" data-tab="shop" type="button">Cửa hàng</button>
+          <button class="shop-tab" data-tab="collection" type="button">Bộ sưu tập <span id="shopCollectionCount"></span></button>
+          <button class="shop-tab" data-tab="spin" type="button">Vòng quay</button>
         </div>
-
-        <div class="shop-tabs" id="shopTabs">
-          <button class="shop-tab active" data-tab="shop" type="button">
-            <span class="shop-tab-icon">🏪</span>
-            <span class="shop-tab-label">Cửa hàng</span>
-          </button>
-          <button class="shop-tab" data-tab="collection" type="button">
-            <span class="shop-tab-icon">🎖</span>
-            <span class="shop-tab-label">Bộ sưu tập</span>
-            <span class="shop-tab-count" id="shopCollectionCount"></span>
-          </button>
-          <button class="shop-tab" data-tab="spin" type="button">
-            <span class="shop-tab-icon">🎰</span>
-            <span class="shop-tab-label">Vòng quay</span>
-          </button>
-        </div>
-
+      </div></header>
+      <div class="wrap page-body" id="shopBody">
         <div class="shop-filters" id="shopFilters"></div>
         <div class="shop-grid" id="shopGrid"></div>
-
-        <div class="shop-collection" id="shopCollection" style="display:none">
-          <div class="shop-collection-grid" id="shopCollectionGrid"></div>
-        </div>
-
+        <div id="shopCollection" style="display:none"><div class="shop-collection-grid" id="shopCollectionGrid"></div></div>
         <div class="shop-spin" id="shopSpin" style="display:none">
-          <div class="shop-spin-info" id="shopSpinInfo"></div>
           <div class="shop-spin-stage">
-            <div class="shop-spin-pointer">▼</div>
-            <div class="shop-spin-wheel-wrap">
-              <svg class="shop-spin-wheel" id="shopSpinWheel" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
-                <g id="shopSpinWheelG"></g>
-                <circle cx="200" cy="200" r="38" fill="#fff" stroke="#f5a623" stroke-width="3"/>
-                <text x="200" y="210" text-anchor="middle" font-family="ui-rounded, system-ui" font-size="20" font-weight="900" fill="#f5a623">SPIN</text>
-              </svg>
-            </div>
+            <svg class="shop-spin-pointer" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42 4 18a16 16 0 1 1 28 0z" fill="#d8470f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="18" cy="15" r="5" fill="#fff"/></svg>
+            <svg class="shop-spin-wheel" id="shopSpinWheel" viewBox="0 0 400 400" role="img" aria-label="Vòng quay 20 ô, từ 10 đến 200 điểm">
+              <circle cx="200" cy="200" r="196" fill="#0a5a6b"/><g id="shopSpinWheelG"></g>
+              <circle cx="200" cy="200" r="42" fill="#fff" stroke="#0a5a6b" stroke-width="6"/>
+              <g fill="#0b6e7f"><ellipse cx="200" cy="209" rx="14" ry="11"/><ellipse cx="183" cy="196" rx="5.5" ry="7"/><ellipse cx="193.5" cy="185" rx="5.5" ry="7.5"/><ellipse cx="206.5" cy="185" rx="5.5" ry="7.5"/><ellipse cx="217" cy="196" rx="5.5" ry="7"/></g>
+            </svg>
           </div>
-          <div class="shop-spin-status" id="shopSpinStatus">Đang tải…</div>
-          <button class="shop-spin-btn" id="shopSpinBtn" type="button">🎰 QUAY</button>
-          <div class="shop-spin-hint" id="shopSpinHint"></div>
+          <p class="shop-spin-status" id="shopSpinStatus">Đang tải…</p>
+          <button class="btn btn-main" id="shopSpinBtn" type="button">Quay</button>
+          <p class="note" id="shopSpinHint"></p>
         </div>
       </div>
 
-      <div class="shop-modal" id="shopModal" aria-hidden="true">
-        <div class="shop-modal-backdrop"></div>
-        <div class="shop-modal-panel" role="dialog" aria-modal="true">
-          <div class="shop-modal-confetti" id="shopModalConfetti"></div>
-          <div class="shop-modal-emoji">🎉</div>
-          <div class="shop-modal-title">Đổi thành công!</div>
-          <div class="shop-modal-item">
-            <div class="shop-modal-item-img" id="shopModalItemImg">🎁</div>
-            <div class="shop-modal-item-name" id="shopModalItemName"></div>
-            <div class="shop-modal-item-cost" id="shopModalItemCost"></div>
-          </div>
-          <div class="shop-modal-actions">
-            <button class="shop-modal-btn shop-modal-btn-primary" id="shopModalEquip" type="button">
-              ⭐ Trang bị ngay
-            </button>
-            <button class="shop-modal-btn shop-modal-btn-ghost" id="shopModalClose" type="button">
-              Đóng
-            </button>
-          </div>
+      <div class="shop-modal sheet-overlay" id="shopModal" aria-hidden="true">
+        <div class="sheet shop-result" role="dialog" aria-modal="true" aria-label="Đổi thành công">
+          <div class="shop-modal-item-img" id="shopModalItemImg"></div>
+          <h2>Đổi thành công</h2>
+          <p><b id="shopModalItemName"></b> <span id="shopModalItemCost"></span></p>
+          <button class="btn btn-main btn-block" id="shopModalEquip" type="button">Trang bị ngay</button>
+          <button class="btn btn-soft btn-block" id="shopModalClose" type="button">Đóng</button>
         </div>
       </div>
 
-      <div class="shop-modal" id="shopRequestModal" aria-hidden="true">
-        <div class="shop-modal-backdrop"></div>
-        <div class="shop-request-panel" role="dialog" aria-modal="true">
-          <div class="shop-request-head">
-            <div class="shop-request-title" id="shopRequestTitle">Gửi yêu cầu</div>
-            <button class="shop-request-close" id="shopRequestClose" type="button" aria-label="Đóng">×</button>
-          </div>
-          <div class="shop-request-item" id="shopRequestItemInfo"></div>
-          <div class="shop-request-form" id="shopRequestForm"></div>
-          <div class="shop-request-actions">
-            <button class="shop-modal-btn shop-modal-btn-primary" id="shopRequestSubmit" type="button">Gửi yêu cầu</button>
-            <button class="shop-modal-btn shop-modal-btn-ghost" id="shopRequestCancel" type="button">Hủy</button>
-          </div>
+      <div class="shop-modal sheet-overlay" id="shopRequestModal" aria-hidden="true">
+        <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shopRequestTitle">
+          <div class="sheet-head"><div><h2 id="shopRequestTitle">Gửi yêu cầu</h2><p id="shopRequestItemInfo"></p></div>
+            <button class="round-btn" id="shopRequestClose" type="button" aria-label="Đóng">${UI.icon("x")}</button></div>
+          <div id="shopRequestForm"></div>
+          <div class="sheet-row"><button class="btn btn-soft" id="shopRequestCancel" type="button">Huỷ</button>
+            <button class="btn btn-main" id="shopRequestSubmit" type="button">Gửi yêu cầu</button></div>
         </div>
       </div>
 
-      <div class="shop-modal" id="shopSpinModal" aria-hidden="true">
-        <div class="shop-modal-backdrop"></div>
-        <div class="shop-spin-result-panel" role="dialog" aria-modal="true">
-          <div class="shop-spin-result-emoji" id="shopSpinResultEmoji">🎉</div>
-          <div class="shop-spin-result-title" id="shopSpinResultTitle">Chúc mừng!</div>
+      <div class="shop-modal sheet-overlay" id="shopSpinModal" aria-hidden="true">
+        <div class="sheet shop-result" role="dialog" aria-modal="true" aria-label="Kết quả quay">
+          <h2>Trúng thưởng</h2>
           <div class="shop-spin-result-amount" id="shopSpinResultAmount">+100đ</div>
-          <div class="shop-spin-result-sub" id="shopSpinResultSub"></div>
-          <button class="shop-modal-btn shop-modal-btn-primary" id="shopSpinResultClose" type="button">Đóng</button>
+          <p id="shopSpinResultSub"></p>
+          <button class="btn btn-main btn-block" id="shopSpinResultClose" type="button">Nhận điểm</button>
         </div>
       </div>
     `;
-    document.body.appendChild(page);
-
-    page.querySelector("#shopBack").addEventListener("click", closePage);
     page.querySelector("#shopSync").addEventListener("click", function(e) {
       const btn = e.currentTarget;
       btn.classList.add("spinning");
@@ -247,14 +150,15 @@
         setTab(btn.dataset.tab || "shop");
       });
     });
+    const closeOnBackdrop = (sel, fn) => { const m = page.querySelector(sel); m.addEventListener("click", e => { if (e.target === m) fn(); }); };
     page.querySelector("#shopModalClose").addEventListener("click", closeModal);
-    page.querySelector("#shopModal .shop-modal-backdrop").addEventListener("click", closeModal);
+    closeOnBackdrop("#shopModal", closeModal);
     page.querySelector("#shopRequestClose").addEventListener("click", closeRequestModal);
     page.querySelector("#shopRequestCancel").addEventListener("click", closeRequestModal);
-    page.querySelector("#shopRequestModal .shop-modal-backdrop").addEventListener("click", closeRequestModal);
+    closeOnBackdrop("#shopRequestModal", closeRequestModal);
     page.querySelector("#shopRequestSubmit").addEventListener("click", submitRequest);
     page.querySelector("#shopSpinResultClose").addEventListener("click", closeSpinModal);
-    page.querySelector("#shopSpinModal .shop-modal-backdrop").addEventListener("click", closeSpinModal);
+    closeOnBackdrop("#shopSpinModal", closeSpinModal);
     page.querySelector("#shopSpinBtn").addEventListener("click", doSpin);
 
     buildWheel();
@@ -264,21 +168,15 @@
     return page;
   }
 
-  const WHEEL_COLORS = [
-    ["#ffd88a", "#f5b73a"],
-    ["#ffb366", "#ff8c00"],
-    ["#a3e0b8", "#4fa370"],
-    ["#93c5fd", "#3b82f6"],
-    ["#f0a5ff", "#c026d3"],
-    ["#ff8a8a", "#dc2626"]
-  ];
+  const WHEEL_COLORS = ["#ffd25e", "#0f8296", "#ffffff", "#ef6a3a"];
+  const WHEEL_INK = ["#5a3a00", "#ffffff", "#0b6e7f", "#ffffff"];
 
   function buildWheel() {
     const g = $("shopSpinWheelG");
     if (!g) return;
     g.innerHTML = "";
 
-    const cx = 200, cy = 200, r = 180, labelR = 130;
+    const cx = 200, cy = 200, r = 184, labelR = 148;
     const sliceAngle = 360 / SPIN_TOTAL;
 
     for (let i = 0; i < SPIN_TOTAL; i++) {
@@ -297,10 +195,7 @@
       path.setAttribute("d",
         "M " + cx + "," + cy + " L " + x1 + "," + y1 + " A " + r + "," + r + " 0 " + largeArc + " 1 " + x2 + "," + y2 + " Z"
       );
-      const colors = WHEEL_COLORS[i % WHEEL_COLORS.length];
-      path.setAttribute("fill", colors[i % 2 === 0 ? 0 : 1]);
-      path.setAttribute("stroke", "#ffffff");
-      path.setAttribute("stroke-width", "2");
+      path.setAttribute("fill", WHEEL_COLORS[i % 4]);
       g.appendChild(path);
 
       const midAngle = (startAngle + endAngle) / 2;
@@ -313,10 +208,10 @@
       text.setAttribute("y", ly);
       text.setAttribute("text-anchor", "middle");
       text.setAttribute("dominant-baseline", "middle");
-      text.setAttribute("font-family", "ui-rounded, system-ui");
+      text.setAttribute("font-family", "Be Vietnam Pro, system-ui");
       text.setAttribute("font-size", "18");
-      text.setAttribute("font-weight", "900");
-      text.setAttribute("fill", "#4a3520");
+      text.setAttribute("font-weight", "800");
+      text.setAttribute("fill", WHEEL_INK[i % 4]);
       text.setAttribute("transform", "rotate(" + midAngle + ", " + lx + ", " + ly + ")");
       text.textContent = String((i + 1) * 10);
       g.appendChild(text);
@@ -442,83 +337,28 @@
   }
 
   function renderUserCard() {
-    const u = S.currentUser;
-    const nameEl = $("shopUserName");
-    const monthEl = $("shopUserMonth");
-    const avEl = $("shopUserAvatar");
-    const wrapEl = $("shopUserAvatarWrap");
-    const earnEl = $("shopPointsEarn");
-    const spentEl = $("shopPointsSpent");
-    const availEl = $("shopPointsAvail");
-    const detailEl = $("shopPointsDetail");
+    if (!S.pageCreated) return;
+    const name = (S.currentUser && S.currentUser.displayName) || "";
+    const wrap = $("shopUserAvatarWrap");
+    UI.avatar($("shopUserAvatar"), name);
+    if (window.AvatarEffect) window.AvatarEffect.apply(wrap, (S.equipped && S.equipped.effect_type) || null);
+    $("shopPointsAvail").textContent = formatPoints(S.balance.available);
+    $("shopPointsEarn").textContent = formatPoints(S.balance.points);
+    $("shopPointsSpent").textContent = formatPoints(S.balance.spent);
 
-    if (!nameEl || !avEl) return;
+    const labels = { V: "đi làm", T: "tăng ca", P: "phép", O: "nghỉ", Q: "quên chấm", X: "không phép" };
+    const d = S.balance.detail || {};
+    const order = Object.keys(labels).concat(Object.keys(d).filter(k => !labels[k]));
+    const parts = order.filter(k => Number(d[k]) > 0).map(k => Number(d[k]) + " " + (labels[k] || k));
+    if (S.balance.spin_wins > 0) parts.push("trúng quay " + formatPoints(S.balance.spin_wins));
+    $("shopUserMonth").textContent = getMonthLabel() + (parts.length ? ": " : "");
+    $("shopPointsDetail").textContent = parts.join(", ");
+  }
 
-    if (!u || !u.displayName) {
-      nameEl.textContent = "Chưa đăng nhập";
-      avEl.style.backgroundImage = "";
-      avEl.textContent = "?";
-      if (earnEl) earnEl.textContent = "0đ";
-      if (spentEl) spentEl.textContent = "0đ";
-      if (availEl) availEl.textContent = "0đ";
-      if (detailEl) detailEl.innerHTML = "";
-      return;
-    }
-
-    const dn = displayName(u.displayName);
-    nameEl.textContent = dn;
-    if (monthEl) monthEl.textContent = getMonthLabel();
-
-    const url = avatarUrl(u.displayName);
-    if (url) {
-      avEl.style.backgroundImage = 'url("' + url.replace(/"/g, '\\"') + '")';
-      avEl.textContent = "";
-    } else {
-      avEl.style.backgroundImage = "";
-      avEl.textContent = initialOf(dn);
-    }
-
-    if (window.AvatarEffect && typeof window.AvatarEffect.apply === "function") {
-      const effType = (S.equipped && S.equipped.effect_type) || null;
-      try { window.AvatarEffect.apply(wrapEl, effType); } catch(_) {}
-    }
-
-    if (earnEl) earnEl.textContent = formatPoints(S.balance.points);
-    if (spentEl) spentEl.textContent = formatPoints(S.balance.spent);
-    if (availEl) availEl.textContent = formatPoints(S.balance.available);
-
-    if (detailEl) {
-      const d = S.balance.detail || {};
-      const order = [
-        ["V", "Đi làm", "✓"],
-        ["T", "OT", "⚡"],
-        ["P", "Phép", "🌴"],
-        ["O", "OFF", "—"],
-        ["Q", "Quên", "❓"],
-        ["X", "Không phép", "⚠️"]
-      ];
-      const parts = [];
-      order.forEach(function(item) {
-        const k = item[0], lbl = item[1], icon = item[2];
-        const cnt = Number(d[k]) || 0;
-        if (cnt > 0) {
-          const cls = k === "X" ? "shop-detail-x" : "shop-detail-ok";
-          parts.push('<span class="shop-detail-chip ' + cls + '">'
-            + icon + ' ' + cnt + ' ' + lbl + '</span>');
-        }
-      });
-      Object.keys(d).forEach(function(k) {
-        if (["V","T","P","O","Q","X"].indexOf(k) >= 0) return;
-        const cnt = Number(d[k]) || 0;
-        if (cnt > 0) {
-          parts.push('<span class="shop-detail-chip shop-detail-ok">✨ ' + k + ' ' + cnt + '</span>');
-        }
-      });
-      if (S.balance.spin_wins > 0) {
-        parts.push('<span class="shop-detail-chip shop-detail-ok">🎰 +' + S.balance.spin_wins + '</span>');
-      }
-      detailEl.innerHTML = parts.length ? parts.join("") : "";
-    }
+  /* Ảnh vật phẩm; ảnh hỏng hoặc chưa có thì hiện biểu tượng */
+  function itemImage(url, effect) {
+    const fallback = UI.icon(effect === "fire_particles" ? "flame" : "gift");
+    return url ? '<img src="' + escapeHtml(url) + '" alt="" loading="lazy" onerror="this.remove()">' + fallback : fallback;
   }
 
   function renderFilters() {
@@ -528,13 +368,13 @@
     const total = S.items.length;
     let html = '<button class="shop-filter'
       + (S.activeCategory === "" ? " active" : "")
-      + '" data-cat="" type="button">Tất cả (' + total + ')</button>';
+      + '" data-cat="" type="button">Tất cả ' + total + '</button>';
     cats.forEach(function(c) {
       const n = S.items.filter(function(i) { return String(i.category || "") === c; }).length;
       html += '<button class="shop-filter'
         + (S.activeCategory === c ? " active" : "")
         + '" data-cat="' + escapeHtml(c) + '" type="button">'
-        + escapeHtml(c) + ' (' + n + ')</button>';
+        + escapeHtml(c) + ' ' + n + '</button>';
     });
     box.innerHTML = html;
     box.querySelectorAll(".shop-filter").forEach(function(btn) {
@@ -555,10 +395,9 @@
     }
     if (!list.length) {
       grid.innerHTML =
-        '<div class="shop-empty">'
-        + '<div class="shop-empty-emoji">🏪</div>'
-        + '<div class="shop-empty-title">Chưa có vật phẩm</div>'
-        + '<div class="shop-empty-sub">Admin chưa thêm gì — quay lại sau nhé!</div>'
+        '<div class="empty">'
+        + '<div class="empty-title">Chưa có vật phẩm</div>'
+        + '<div class="empty-sub">Quản trị viên chưa thêm vật phẩm nào.</div>'
         + '</div>';
       return;
     }
@@ -570,21 +409,11 @@
       const cost = Number(it.cost || 0);
       const canBuy = !it.is_purchased && balance >= cost;
 
-      let imgHtml;
-      if (it.image_url) {
-        imgHtml = '<img src="' + escapeHtml(it.image_url)
-          + '" alt="" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.classList.add(\'show\');">'
-          + '<span class="shop-item-img-fallback">🎁</span>';
-      } else if (it.effect_type === "fire_particles") {
-        imgHtml = '<span class="shop-item-img-fallback show">🔥</span>';
-      } else {
-        imgHtml = '<span class="shop-item-img-fallback show">🎁</span>';
-      }
-
+      const imgHtml = itemImage(it.image_url, it.effect_type);
       const btnClass = it.is_purchased ? "purchased" : (canBuy ? "" : "disabled");
-      const btnText = it.is_purchased ? "✓ Đã đổi" : (canBuy ? "Đổi" : "Thiếu điểm");
+      const btnText = it.is_purchased ? "Đã đổi" : (canBuy ? "Đổi" : "Thiếu " + formatPoints(cost - balance));
       const sysTag = it.is_system
-        ? '<div class="shop-item-cat" style="color:#7c3aed;font-weight:950">⚙ Hệ thống</div>'
+        ? '<div class="shop-item-cat">Hiệu ứng ảnh đại diện</div>'
         : (it.category ? '<div class="shop-item-cat">' + escapeHtml(it.category) + '</div>' : '');
 
       el.innerHTML =
@@ -595,7 +424,7 @@
         + '</div>'
         + '<div class="shop-item-footer">'
         +   '<div class="shop-item-cost">' + formatPoints(cost) + '</div>'
-        +   '<button class="shop-item-btn ' + btnClass + '" data-id="' + escapeHtml(it.id) + '" type="button">' + btnText + '</button>'
+        +   '<button class="shop-item-btn ' + btnClass + '" data-id="' + escapeHtml(it.id) + '" type="button"' + (btnClass ? " disabled" : "") + '>' + btnText + '</button>'
         + '</div>';
       grid.appendChild(el);
     });
@@ -616,10 +445,9 @@
 
     if (!S.collection.length) {
       grid.innerHTML =
-        '<div class="shop-empty">'
-        + '<div class="shop-empty-emoji">🎖</div>'
-        + '<div class="shop-empty-title">Chưa có gì trong bộ sưu tập</div>'
-        + '<div class="shop-empty-sub">Đổi vật phẩm đầu tiên đi!</div>'
+        '<div class="empty">'
+        + '<div class="empty-title">Bộ sưu tập còn trống</div>'
+        + '<div class="empty-sub">Vật phẩm bạn đổi sẽ nằm ở đây.</div>'
         + '</div>';
       return;
     }
@@ -629,26 +457,16 @@
       el.className = "shop-collection-item";
       if (it.is_equipped) el.classList.add("equipped");
 
-      let imgHtml;
-      if (it.item_image_url) {
-        imgHtml = '<img src="' + escapeHtml(it.item_image_url)
-          + '" alt="" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.classList.add(\'show\');">'
-          + '<span class="shop-collection-img-fallback">🎁</span>';
-      } else if (it.effect_type === "fire_particles") {
-        imgHtml = '<span class="shop-collection-img-fallback show">🔥</span>';
-      } else {
-        imgHtml = '<span class="shop-collection-img-fallback show">🎁</span>';
-      }
+      const imgHtml = itemImage(it.item_image_url, it.effect_type);
 
       const actionHtml = buildCollectionAction(it);
 
       el.innerHTML =
         '<div class="shop-collection-img">' + imgHtml
-        + (it.is_equipped ? '<div class="shop-collection-equipped-mark">⭐</div>' : '')
         + '</div>'
         + '<div class="shop-collection-body">'
         +   '<div class="shop-collection-name">' + escapeHtml(it.item_name || "") + '</div>'
-        +   '<div class="shop-collection-date">Đổi ngày ' + fmtDate(it.purchased_at) + '</div>'
+        +   '<div class="shop-collection-date">' + (it.is_equipped ? 'Đang dùng' : 'Đổi ngày ' + fmtDate(it.purchased_at)) + '</div>'
         + '</div>'
         + actionHtml;
       grid.appendChild(el);
@@ -679,12 +497,12 @@
 
     if (isRefunded) {
       return '<div class="shop-collection-action">'
-        + '<div class="shop-collection-badge refunded">💰 Đã hoàn điểm</div>'
+        + '<div class="shop-collection-badge refunded">Đã hoàn điểm</div>'
         + '</div>';
     }
 
     if (hasEffect) {
-      const eqBtnText = it.is_equipped ? "✓ Đang dùng" : "Trang bị";
+      const eqBtnText = it.is_equipped ? "Bỏ trang bị" : "Trang bị";
       const eqBtnClass = it.is_equipped ? "equipped" : "";
       return '<div class="shop-collection-action">'
         + '<button class="shop-collection-btn ' + eqBtnClass
@@ -705,20 +523,20 @@
       if (req) {
         if (req.status === "pending") {
           return '<div class="shop-collection-action">'
-            + '<div class="shop-collection-badge pending">⏳ Chờ duyệt</div>'
+            + '<div class="shop-collection-badge pending">Chờ duyệt</div>'
             + '<div class="shop-collection-note-sub">Gửi lúc ' + fmtDate(req.created_at) + '</div>'
             + '</div>';
         }
         if (req.status === "approved") {
           let h = '<div class="shop-collection-action">'
-            + '<div class="shop-collection-badge approved">✅ Thành công</div>';
+            + '<div class="shop-collection-badge approved">Đã duyệt</div>';
           if (req.note) h += '<div class="shop-collection-note">' + escapeHtml(req.note) + '</div>';
           h += '</div>';
           return h;
         }
         if (req.status === "rejected") {
           let h = '<div class="shop-collection-action">'
-            + '<div class="shop-collection-badge rejected">❌ Bị từ chối</div>';
+            + '<div class="shop-collection-badge rejected">Bị từ chối</div>';
           if (req.note) h += '<div class="shop-collection-note">' + escapeHtml(req.note) + '</div>';
           h += '<button class="shop-collection-btn retry"'
             + ' data-action="request"'
@@ -743,7 +561,7 @@
     }
 
     return '<div class="shop-collection-action">'
-      + '<div class="shop-collection-badge">✓ Đã đổi</div>'
+      + '<div class="shop-collection-badge">Đã đổi</div>'
       + '</div>';
   }
 
@@ -773,42 +591,27 @@
     const avail = S.balance.available;
     const isTest = !!S.spin.isAdminTest;
 
-    if (isTest) {
-      statusEl.innerHTML = '<b style="color:#dc2626">🧪 TEST MODE (admin)</b>'
-        + ' · <b>∞ lượt</b> · <b>Miễn phí</b>';
-    } else {
-      statusEl.innerHTML = 'Lượt còn lại: <b>' + remaining + '/' + max + '</b>'
-        + ' · Mỗi lượt: <b>' + cost + 'đ</b>';
-    }
-
-    if (hintEl) {
-      if (isTest) {
-        hintEl.textContent = '🎰 Admin test — quay bao nhiêu cũng được để kiểm tra';
-      } else if (remaining <= 0) {
-        hintEl.textContent = '🎯 Hôm nay đã hết lượt — mai quay tiếp nhé!';
-      } else if (avail < cost) {
-        hintEl.textContent = '⚠️ Không đủ điểm để quay (cần ' + cost + 'đ, có ' + avail + 'đ)';
-      } else {
-        hintEl.textContent = '🎰 Bấm quay để thử vận may — tối đa 200đ!';
-      }
-    }
+    statusEl.innerHTML = isTest ? '<b>Chế độ thử của quản trị viên</b>, quay miễn phí'
+      : 'Còn <b>' + remaining + '/' + max + '</b> lượt hôm nay';
+    if (hintEl) hintEl.textContent = isTest ? '' : remaining <= 0 ? 'Bạn đã dùng hết lượt hôm nay, mai quay tiếp nhé.'
+      : avail < cost ? 'Cần ' + formatPoints(cost) + ' để quay, bạn đang có ' + formatPoints(avail) + '.' : 'Giải cao nhất là 200đ.';
 
     if (btn) {
       if (S.spin.spinning) {
         btn.disabled = true;
-        btn.textContent = '🎰 Đang quay…';
+        btn.textContent = 'Đang quay…';
       } else if (isTest) {
         btn.disabled = false;
-        btn.textContent = '🎰 QUAY (test)';
+        btn.textContent = 'Quay thử';
       } else if (remaining <= 0) {
         btn.disabled = true;
-        btn.textContent = '🎰 Hết lượt hôm nay';
+        btn.textContent = 'Hết lượt hôm nay';
       } else if (avail < cost) {
         btn.disabled = true;
-        btn.textContent = '🎰 Không đủ điểm';
+        btn.textContent = 'Chưa đủ điểm';
       } else {
         btn.disabled = false;
-        btn.textContent = '🎰 QUAY (' + cost + 'đ)';
+        btn.textContent = 'Quay với ' + formatPoints(cost);
       }
     }
   }
@@ -878,7 +681,6 @@
         renderUserCard();
       }
       const msg = String((e && e.message) || e || "Lỗi");
-      setStatus("Lỗi: " + msg);
       try { Toast && Toast.show && Toast.show("Lỗi: " + msg, { type: "error", duration: 3500 }); } catch(_) {}
     } finally {
       S.spin.spinning = false;
@@ -917,28 +719,13 @@
     const modal = $("shopSpinModal");
     if (!modal) return;
 
-    const emojiEl = $("shopSpinResultEmoji");
-    const titleEl = $("shopSpinResultTitle");
-    const amountEl = $("shopSpinResultAmount");
-    const subEl = $("shopSpinResultSub");
-
-    if (emojiEl) emojiEl.textContent = "🎉";
-    if (titleEl) titleEl.textContent = "Chúc mừng!";
-    if (amountEl) amountEl.textContent = "+" + amount + "đ";
-    if (subEl) {
-      if (data.is_admin_test) {
-        subEl.innerHTML = 'Bạn nhận được <b>' + amount + 'đ</b>'
-          + '<br><i style="color:#dc2626">(test mode — miễn phí)</i>';
-      } else {
-        subEl.innerHTML = 'Bạn nhận được <b>' + amount + 'đ</b>'
-          + '<br>Lượt còn lại: <b>' + data.spins_remaining + '/' + data.max_per_day + '</b>';
-      }
-    }
+    $("shopSpinResultAmount").textContent = "+" + formatPoints(amount);
+    $("shopSpinResultSub").textContent = data.is_admin_test ? "Lượt quay thử, không tính điểm."
+      : "Bạn còn " + data.spins_remaining + "/" + data.max_per_day + " lượt hôm nay.";
 
     modal.classList.add("show");
     modal.setAttribute("aria-hidden", "false");
 
-    try { Toast && Toast.show && Toast.show("🎉 Trúng " + amount + "đ!", { type: "success", duration: 2500 }); } catch(_) {}
   }
 
   function closeSpinModal() {
@@ -951,21 +738,21 @@
   async function equipBadge(itemId, btn) {
     const sb = window.__sb;
     if (!sb || !sb.rpc) return;
+    const label = btn ? btn.textContent : "";
     if (btn) { btn.disabled = true; btn.textContent = "…"; }
     try {
       const res = await sb.rpc("rpc_shop_equip_badge", { p_item_id: itemId });
       if (res.error) throw res.error;
       const d = res.data || {};
       if (d.ok !== true) throw new Error(d.error || "Không trang bị được");
-      setStatus(itemId ? "Đã trang bị ⭐" : "Đã bỏ trang bị");
-      try { Toast && Toast.show && Toast.show(itemId ? "Đã trang bị!" : "Đã bỏ trang bị", { type: "success", duration: 2000 }); } catch(_) {}
+      try { Toast && Toast.show && Toast.show(itemId ? "Đã trang bị" : "Đã bỏ trang bị", { type: "success", duration: 2000 }); } catch(_) {}
       try {
         window.dispatchEvent(new CustomEvent("shopEquippedChanged", { detail: { itemId: itemId } }));
       } catch(_) {}
       await sync();
     } catch(e) {
       setStatus("Lỗi: " + (e.message || e));
-      if (btn) { btn.disabled = false; }
+      if (btn) { btn.disabled = false; btn.textContent = label; }
     }
   }
 
@@ -975,12 +762,14 @@
     if (!S.currentUser) { setStatus("Vui lòng đăng nhập"); return; }
     const cost = Number(item.cost) || 0;
     if (S.balance.available < cost) {
-      setStatus("Không đủ điểm");
       try { Toast && Toast.show && Toast.show("Không đủ điểm", { type: "warning", duration: 3000 }); } catch(_) {}
       return;
     }
+    const agreed = await UI.confirm("Đổi " + (item.name || "vật phẩm này") + "?",
+      "Dùng " + formatPoints(cost) + ", bạn còn lại " + formatPoints(S.balance.available - cost) + ".", { ok: "Đổi ngay" });
+    if (!agreed) return;
     btn.disabled = true;
-    btn.textContent = "⏳";
+    btn.textContent = "Đang đổi…";
     const sb = window.__sb;
     if (!sb || !sb.rpc) {
       setStatus("Chưa kết nối máy chủ");
@@ -999,11 +788,9 @@
       if (d.ok !== true) throw new Error(d.error || "Không đổi được");
 
       showSuccessModal(item);
-      try { Toast && Toast.show && Toast.show("Đổi thành công: " + (item.name || ""), { type: "success", duration: 2000 }); } catch(_) {}
       await sync();
     } catch(e) {
       const msg = String((e && e.message) || e || "Lỗi");
-      setStatus("Lỗi: " + msg);
       try { Toast && Toast.show && Toast.show("Lỗi: " + msg, { type: "error", duration: 4000 }); } catch(_) {}
       btn.disabled = false;
       btn.textContent = "Đổi";
@@ -1021,18 +808,7 @@
     const costEl = $("shopModalItemCost");
     const eqBtn = $("shopModalEquip");
 
-    if (imgEl) {
-      if (item.image_url) {
-        imgEl.style.backgroundImage = 'url("' + item.image_url.replace(/"/g, '\\"') + '")';
-        imgEl.textContent = "";
-      } else if (item.effect_type === "fire_particles") {
-        imgEl.style.backgroundImage = "";
-        imgEl.textContent = "🔥";
-      } else {
-        imgEl.style.backgroundImage = "";
-        imgEl.textContent = "🎁";
-      }
-    }
+    if (imgEl) imgEl.innerHTML = itemImage(item.image_url, item.effect_type);
     if (nameEl) nameEl.textContent = item.name || "";
     if (costEl) costEl.textContent = "−" + formatPoints(item.cost);
 
@@ -1041,7 +817,7 @@
       const hasAction = !!item.action_type;
       if (isEffect) {
         eqBtn.style.display = "";
-        eqBtn.textContent = "⭐ Trang bị ngay";
+        eqBtn.textContent = "Trang bị ngay";
         const newBtn = eqBtn.cloneNode(true);
         eqBtn.parentNode.replaceChild(newBtn, eqBtn);
         newBtn.addEventListener("click", async function() {
@@ -1054,7 +830,7 @@
       } else if (hasAction) {
         eqBtn.style.display = "";
         const label = item.button_label || "Sử dụng";
-        eqBtn.textContent = "🎁 " + label + " ngay";
+        eqBtn.textContent = label + " ngay";
         const newBtn = eqBtn.cloneNode(true);
         eqBtn.parentNode.replaceChild(newBtn, eqBtn);
         newBtn.addEventListener("click", function() {
@@ -1069,23 +845,7 @@
 
     modal.classList.add("show");
     modal.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
 
-    const confetti = $("shopModalConfetti");
-    if (confetti) {
-      confetti.innerHTML = "";
-      const emojis = ["🎉", "✨", "⭐", "🎁", "💫", "🌟"];
-      for (let i = 0; i < 20; i++) {
-        const s = document.createElement("span");
-        s.className = "shop-confetti-piece";
-        s.textContent = emojis[Math.floor(Math.random() * emojis.length)];
-        s.style.left = (Math.random() * 100) + "%";
-        s.style.animationDelay = (Math.random() * 0.6) + "s";
-        s.style.animationDuration = (1.5 + Math.random() * 1) + "s";
-        s.style.fontSize = (14 + Math.random() * 14) + "px";
-        confetti.appendChild(s);
-      }
-    }
   }
 
   function closeModal() {
@@ -1093,7 +853,6 @@
     if (!modal) return;
     modal.classList.remove("show");
     modal.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
     _modalItemId = null;
   }
 
@@ -1116,7 +875,7 @@
       titleEl.textContent = actionType === "shipping" ? "Thông tin giao hàng" : "Xác nhận đổi thưởng";
     }
     if (infoEl) {
-      infoEl.innerHTML = '<div class="shop-request-item-name">' + escapeHtml(itemName) + '</div>';
+      infoEl.textContent = itemName;
     }
     if (formEl) {
       formEl.innerHTML = buildRequestFormHtml(actionType);
@@ -1128,51 +887,50 @@
 
     modal.classList.add("show");
     modal.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
   }
 
   function buildRequestFormHtml(actionType) {
     if (actionType === "phone") {
       return ''
-        + '<label class="shop-req-field">'
-        +   '<span class="shop-req-label">Số điện thoại</span>'
-        +   '<input class="shop-req-input" id="shopReqPhone" type="tel" inputmode="tel"'
-        +     ' placeholder="VD: 0912345678" maxlength="30" autocomplete="tel">'
+        + '<label class="field">'
+        +   '<span>Số điện thoại</span>'
+        +   '<input id="shopReqPhone" type="tel" inputmode="tel"'
+        +     ' placeholder="Ví dụ: 0912345678" maxlength="30" autocomplete="tel">'
         + '</label>'
-        + '<label class="shop-req-field">'
-        +   '<span class="shop-req-label">Ghi chú (không bắt buộc)</span>'
-        +   '<textarea class="shop-req-input shop-req-textarea" id="shopReqNote"'
-        +     ' placeholder="VD: nạp sau 18h" maxlength="500" rows="2"></textarea>'
+        + '<label class="field">'
+        +   '<span>Ghi chú (không bắt buộc)</span>'
+        +   '<textarea id="shopReqNote"'
+        +     ' placeholder="Ví dụ: nạp sau 18h" maxlength="500" rows="2"></textarea>'
         + '</label>';
     }
     if (actionType === "shipping") {
       return ''
-        + '<label class="shop-req-field">'
-        +   '<span class="shop-req-label">Tên người nhận</span>'
-        +   '<input class="shop-req-input" id="shopReqName" type="text"'
-        +     ' placeholder="VD: Nguyễn Văn A" maxlength="100" autocomplete="name">'
+        + '<label class="field">'
+        +   '<span>Tên người nhận</span>'
+        +   '<input id="shopReqName" type="text"'
+        +     ' placeholder="Ví dụ: Nguyễn Văn A" maxlength="100" autocomplete="name">'
         + '</label>'
-        + '<label class="shop-req-field">'
-        +   '<span class="shop-req-label">Số điện thoại</span>'
-        +   '<input class="shop-req-input" id="shopReqPhone" type="tel" inputmode="tel"'
-        +     ' placeholder="VD: 0912345678" maxlength="30" autocomplete="tel">'
+        + '<label class="field">'
+        +   '<span>Số điện thoại</span>'
+        +   '<input id="shopReqPhone" type="tel" inputmode="tel"'
+        +     ' placeholder="Ví dụ: 0912345678" maxlength="30" autocomplete="tel">'
         + '</label>'
-        + '<label class="shop-req-field">'
-        +   '<span class="shop-req-label">Địa chỉ nhận hàng</span>'
-        +   '<textarea class="shop-req-input shop-req-textarea" id="shopReqAddress"'
+        + '<label class="field">'
+        +   '<span>Địa chỉ nhận hàng</span>'
+        +   '<textarea id="shopReqAddress"'
         +     ' placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành" maxlength="300" rows="3"></textarea>'
         + '</label>'
-        + '<label class="shop-req-field">'
-        +   '<span class="shop-req-label">Ghi chú (không bắt buộc)</span>'
-        +   '<textarea class="shop-req-input shop-req-textarea" id="shopReqNote"'
-        +     ' placeholder="VD: giao buổi chiều" maxlength="500" rows="2"></textarea>'
+        + '<label class="field">'
+        +   '<span>Ghi chú (không bắt buộc)</span>'
+        +   '<textarea id="shopReqNote"'
+        +     ' placeholder="Ví dụ: giao buổi chiều" maxlength="500" rows="2"></textarea>'
         + '</label>';
     }
     return ''
-      + '<div class="shop-req-info">Bạn có chắc muốn gửi yêu cầu đổi thưởng này?</div>'
-      + '<label class="shop-req-field">'
-      +   '<span class="shop-req-label">Ghi chú (không bắt buộc)</span>'
-      +   '<textarea class="shop-req-input shop-req-textarea" id="shopReqNote"'
+      + ''
+      + '<label class="field">'
+      +   '<span>Ghi chú (không bắt buộc)</span>'
+      +   '<textarea id="shopReqNote"'
       +     ' placeholder="" maxlength="500" rows="2"></textarea>'
       + '</label>';
   }
@@ -1182,7 +940,6 @@
     if (!modal) return;
     modal.classList.remove("show");
     modal.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
     _reqPurchaseId = null;
     _reqActionType = null;
   }
@@ -1197,15 +954,15 @@
     const note = ($("shopReqNote") && $("shopReqNote").value || "").trim();
 
     if (_reqActionType === "phone") {
-      if (!phone) { setStatus("Vui lòng nhập SĐT"); return; }
-      if (phone.length > 30) { setStatus("SĐT quá dài"); return; }
+      if (!phone) { setStatus("Vui lòng nhập số điện thoại"); return; }
+      if (phone.length > 30) { setStatus("Số điện thoại quá dài"); return; }
     }
     if (_reqActionType === "shipping") {
       if (!name) { setStatus("Vui lòng nhập tên"); return; }
-      if (!phone) { setStatus("Vui lòng nhập SĐT"); return; }
+      if (!phone) { setStatus("Vui lòng nhập số điện thoại"); return; }
       if (!address) { setStatus("Vui lòng nhập địa chỉ"); return; }
       if (name.length > 100) { setStatus("Tên tối đa 100 ký tự"); return; }
-      if (phone.length > 30) { setStatus("SĐT quá dài"); return; }
+      if (phone.length > 30) { setStatus("Số điện thoại quá dài"); return; }
       if (address.length > 300) { setStatus("Địa chỉ tối đa 300 ký tự"); return; }
     }
     if (note.length > 500) { setStatus("Ghi chú tối đa 500 ký tự"); return; }
@@ -1230,14 +987,12 @@
       const d = res.data || {};
       if (d.ok !== true) throw new Error(d.error || "Không gửi được");
 
-      setStatus("Đã gửi yêu cầu ✓");
       try { Toast && Toast.show && Toast.show("Đã gửi yêu cầu đổi thưởng", { type: "success", duration: 2500 }); } catch(_) {}
 
       closeRequestModal();
       await sync();
     } catch(e) {
       const msg = String((e && e.message) || e || "Lỗi");
-      setStatus("Lỗi: " + msg);
       try { Toast && Toast.show && Toast.show("Lỗi: " + msg, { type: "error", duration: 3500 }); } catch(_) {}
       if (btn) { btn.disabled = false; btn.textContent = "Gửi yêu cầu"; }
     }
@@ -1246,7 +1001,7 @@
   /* ⭐ v2.5: Guard — skip nếu shop chưa tạo DOM */
   async function sync() {
     if (S.loading) return;
-    if (!document.getElementById(PAGE_ID)) return;  // ⭐ v2.5 lazy guard
+    if (!S.pageCreated) return;
     S.loading = true;
     try {
       S.currentUser = (window.SRank && window.SRank.Auth && window.SRank.Auth.getCurrentUser)
@@ -1279,8 +1034,6 @@
   }
 
   function openPage() {
-    const page = ensurePage();
-    if (!page) return;
     const u = window.SRank && window.SRank.Auth && window.SRank.Auth.getCurrentUser
       ? window.SRank.Auth.getCurrentUser()
       : null;
@@ -1289,11 +1042,11 @@
       try { if (window.SRank && window.SRank.openLogin) window.SRank.openLogin(); } catch(_) {}
       return;
     }
+    const page = ensurePage();
     S.currentUser = u;
     S.pageOpen = true;
     page.classList.add("show");
     page.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
     try { if (typeof window.syncQuickTools === "function") window.syncQuickTools(); } catch(_) {}
     S.activeTab = "shop";
     setTab("shop");
@@ -1309,7 +1062,6 @@
     closeSpinModal();
     page.classList.remove("show");
     page.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
     S.pageOpen = false;
     try { if (typeof window.syncQuickTools === "function") window.syncQuickTools(); } catch(_) {}
   }
@@ -1335,11 +1087,9 @@
     };
 
     window.addEventListener("displayNameUpdated", function() {
-      _avatarCache.clear();
       if (S.pageOpen) sync();
     });
     window.addEventListener("avatarUpdated", function() {
-      _avatarCache.clear();
       if (S.pageOpen) renderUserCard();
     });
     window.addEventListener("checkinDone", function() {

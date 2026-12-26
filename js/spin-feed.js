@@ -19,7 +19,7 @@
   const FEED_ID = "spinFeed";
   const CONTAINER_ID = "spinFeedList";
   const ANIM_MS = 480;
-  const STEP_MS = 1000;
+  const STEP_MS = 3500;
   const FETCH_LIMIT = 10;
   const MIN_FETCH_GAP_MS = 5000;
   const BOOT_DELAY_MS = 3000;
@@ -64,7 +64,7 @@
 
   /* ⭐ v1.4: có phải đang ở home page không */
   function isHomePage() {
-    if (document.querySelector('.admin-panel-view.show')) return false;
+    if (document.getElementById('adminPage')?.classList.contains('show')) return false;
     if (document.getElementById('shopPage')?.classList.contains('show')) return false;
     if (document.getElementById('attendancePage')?.classList.contains('show')) return false;
     if (document.getElementById('clV6Page')?.classList.contains('show')) return false;
@@ -99,27 +99,6 @@
     }
   }
 
-  function avatarUrl(name) {
-    try {
-      if (typeof window.getAvatarUrl === "function") return window.getAvatarUrl(name) || "";
-      if (window.SRank && typeof window.SRank.getAvatarUrl === "function") {
-        return window.SRank.getAvatarUrl(name) || "";
-      }
-    } catch(_) {}
-    return "";
-  }
-
-  function initialOf(name) {
-    const s = String(name || "").trim();
-    return s ? s.slice(0, 1).toUpperCase() : "?";
-  }
-
-  function escapeHtml(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-  }
-
   function spinKey(spin) {
     return spin ? String(spin.id) : "";
   }
@@ -129,20 +108,10 @@
     el.className = "spin-feed-item";
 
     const dn = (window.DN ? window.DN(spin.display_name) : spin.display_name) || "?";
-    const av = avatarUrl(spin.display_name);
     const amount = Number(spin.prize_amount) || 0;
 
-    const avHtml = av
-      ? '<img class="spin-feed-av-img" src="' + escapeHtml(av) + '" alt="" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.classList.add(\'show\');">'
-        + '<span class="spin-feed-av-fb">' + escapeHtml(initialOf(dn)) + '</span>'
-      : '<span class="spin-feed-av-fb show">' + escapeHtml(initialOf(dn)) + '</span>';
-
-    el.innerHTML =
-      '<span class="spin-feed-icon">🎰</span>'
-      + '<span class="spin-feed-av">' + avHtml + '</span>'
-      + '<span class="spin-feed-text"><b>' + escapeHtml(dn) + '</b> vừa trúng '
-      + '<b class="spin-feed-amount">' + amount + 'đ</b></span>';
-
+    el.innerHTML = UI.avatarHTML(spin.display_name)
+      + '<span><b>' + UI.esc(dn) + '</b> vừa quay trúng <b>' + amount + 'đ</b></span>';
     return el;
   }
 
