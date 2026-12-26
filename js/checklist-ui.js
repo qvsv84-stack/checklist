@@ -10,15 +10,14 @@
   const esc = UI.esc;
   const REFRESH_MS = 25000, AVATAR_TIMEOUT = 5000;
 
-  let data = null, loading = null, busy = false, lastHTML = "";
+  let data = null, loading = null, busy = false, lastHTML = "", enterTimer = 0;
 
   /* ---------- Khung trang ---------- */
   page.innerHTML = `
     <header class="page-head"><div class="wrap">
       <div class="page-title"><h1>Checklist</h1>
         <button type="button" class="round-btn" id="clv6Sync" aria-label="Đồng bộ">${UI.icon("sync")}</button></div>
-      <div class="cl-sum"><p id="clv6StatNum"><b>0</b>/0 <span>người đã chấm công hôm nay</span></p>
-        <div class="bar"><i id="clv6Bar"></i></div></div>
+      <div class="cl-sum"><p id="clv6StatNum"></p><div><p id="clv6StatRest"></p><div class="punch" id="clv6Punch" aria-hidden="true"></div></div></div>
       <div class="cl-acts"><button type="button" class="chip-btn" id="clv6Save">${UI.icon("download")}Lưu ảnh</button>
         <button type="button" class="chip-btn" id="clv6Share">${UI.icon("share")}Chia sẻ</button></div>
     </div></header>
@@ -51,21 +50,25 @@
 
   /* ---------- Vẽ danh sách ---------- */
   const signed = p => (p > 0 ? "+" : "") + p + "đ";
-  function rowHTML(x) {
+  function rowHTML(x, i) {
     const pts = x.checked || x.points ? `<span class="clv6-pts${x.points > 0 ? " pos" : x.points < 0 ? " neg" : ""}">${signed(x.points)}</span>` : "";
-    return `<li class="clv6-card${x.checked ? " checked" : ""}${x.place <= 3 ? " top" + x.place : ""}" data-name="${esc(x.name)}">
-      <span class="clv6-rank">${x.place || ""}</span>${UI.avatarHTML(x.name)}
-      <span class="clv6-info"><b>${esc(UI.shownName(x.name))}</b><span>${x.checked ? esc(x.time) || "Đã chấm" : "Chưa chấm công"}</span></span>
-      ${pts}<span class="rank-badge rank-${esc(x.rank)}" title="Hạng ${esc(x.rank)}">${esc(x.rank)}</span></li>`;
+    return `<li class="clv6-card${x.checked ? " checked" : ""}${x.place <= 3 ? " top" + x.place : ""}" data-name="${esc(x.name)}" style="--i:${i}">
+      ${x.place ? `<span class="clv6-rank">${x.place}</span>` : ""}${UI.avatarHTML(x.name)}
+      <span class="clv6-info"><b>${esc(UI.shownName(x.name))}</b><span><span class="rank-badge rank-${esc(x.rank)}" title="Hạng ${esc(x.rank)}">${esc(x.rank)}</span>${pts}${x.checked ? "" : "<span>Chưa chấm công</span>"}</span></span>
+      ${x.checked ? `<span class="stamp"><small>Đã chấm</small><time>${esc(x.time) || "✓"}</time></span>` : ""}</li>`;
   }
   function render() {
-    if (!data) { if (!lastHTML) $("clv6List").innerHTML = '<p class="empty">Đang tải danh sách…</p>'; return; }
+    const listEl = $("clv6List");
+    if (!data) { if (!lastHTML) listEl.innerHTML = '<p class="empty">Đang tải danh sách…</p>'; return; }
     const all = rows(), done = all.filter(x => x.checked), rest = all.filter(x => !x.checked);
-    $("clv6StatNum").innerHTML = `<b>${done.length}</b>/${all.length} <span>người đã chấm công hôm nay</span>`;
-    $("clv6Bar").style.width = (all.length ? done.length * 100 / all.length : 0) + "%";
-    const section = (title, list) => list.length ? `<h2>${title}</h2><ol class="clv6-list">${list.map(rowHTML).join("")}</ol>` : "";
-    const html = section("Đã chấm công", done) + section(`Chưa chấm công (${rest.length})`, rest) || '<p class="empty">Chưa có ai trong danh sách.</p>';
-    if (html !== lastHTML) { lastHTML = html; $("clv6List").innerHTML = html; }
+    $("clv6StatNum").innerHTML = `<b>${done.length}</b>/${all.length} <span>người đã chấm công</span>`;
+    $("clv6StatRest").textContent = !all.length ? "" : rest.length ? `Còn ${rest.length} người chưa chấm công` : "Hôm nay đã đủ mặt cả đảo";
+    $("clv6Punch").innerHTML = all.map(x => `<i${x.checked ? ' class="on"' : ""}>${UI.icon("paw")}</i>`).join("");
+    const section = (title, list, from) => list.length ? `<h2>${title}</h2><ol class="clv6-list">${list.map((x, i) => rowHTML(x, from + i)).join("")}</ol>` : "";
+    const html = section("Đã chấm công", done, 0) + section("Chưa chấm công", rest, done.length) || '<p class="empty">Chưa có ai trong danh sách.</p>';
+    if (html !== lastHTML) { lastHTML = html; listEl.innerHTML = html; }
+    /* Hiệu ứng lần lượt chỉ chạy khi mở trang, không chạy lại mỗi lần đồng bộ */
+    if (isOpen() && !enterTimer) enterTimer = setTimeout(() => listEl.classList.remove("enter"), 1500);
   }
 
   /* ---------- Xuất ảnh ---------- */
@@ -80,13 +83,14 @@
       img.src = url;
     });
   }
-  const RANK_COLORS = { VIP: ["#ffd25e", "#5a3a00"], SSS: ["#c22f3d", "#fff"], SS: ["#8a3fb0", "#fff"], S: ["#d8470f", "#fff"], A: ["#1f66b5", "#fff"], B: ["#dfe9ec", "#43606b"] };
-  const PLACE_COLORS = [["#ffd25e", "#5a3a00"], ["#cfd6ea", "#2f3263"], ["#e8a873", "#4d260c"]];
+  const RANK_COLORS = { VIP: ["#f7d154", "#5a3a00"], SSS: ["#c22f3d", "#fff"], SS: ["#8a3fb0", "#fff"], S: ["#d8470f", "#fff"], A: ["#1f66b5", "#fff"], B: ["#d3dec9", "#48594f"] };
+  const PLACE_COLORS = [["#f7d154", "#5a3a00"], ["#cfd6ea", "#2f3263"], ["#e8a873", "#4d260c"]];
 
   async function drawCanvas() {
     const all = rows();
     if (!all.length) return null;
     await Promise.all([500, 700, 800].map(w => document.fonts.load(`${w} 16px "Be Vietnam Pro"`, "Đảo Mèo ả").catch(() => {})).concat(
+      [document.fonts.load('26px "Yeseva One"', "Đảo Mèo ả").catch(() => {})],
       all.map(async x => { x.img = await loadImage(window.getAvatarUrl(x.name)); })));
     const W = 540, HEAD = 132, ROW = 62, FOOT = 48, PAD = 20, H = HEAD + all.length * ROW + FOOT + 8;
     const scale = Math.min(3, Math.max(2, window.devicePixelRatio || 2));
@@ -96,7 +100,7 @@
     c.scale(scale, scale);
     c.textBaseline = "middle";
     const text = (s, x, y, size, weight, color, align, max) => {
-      c.font = `${weight} ${size}px "Be Vietnam Pro", system-ui, sans-serif`;
+      c.font = weight === "display" ? `${size}px "Yeseva One", Georgia, serif` : `${weight} ${size}px "Be Vietnam Pro", system-ui, sans-serif`;
       c.fillStyle = color; c.textAlign = align || "left";
       if (max && c.measureText(s).width > max) {
         const chars = Array.from(s);
@@ -114,38 +118,38 @@
     const circle = (x, y, r, color) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = color; c.fill(); };
 
     c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
-    c.fillStyle = "#0a5a6b"; c.fillRect(0, 0, W, HEAD);
+    c.fillStyle = "#173d2c"; c.fillRect(0, 0, W, HEAD);
     const done = all.filter(x => x.checked).length, now = new Date();
-    text("Checklist Đảo Mèo", PAD, 36, 22, 800, "#fff");
-    text(now.toLocaleDateString("vi-VN"), W - PAD, 36, 14, 500, "#cfeaf0", "right");
+    text("Checklist Đảo Mèo", PAD, 36, 27, "display", "#fff");
+    text(now.toLocaleDateString("vi-VN"), W - PAD, 36, 14, 500, "#cfe0c3", "right");
     text(`${done}/${all.length} người đã chấm công`, PAD, 70, 15, 700, "#fff");
     pill(PAD, 94, W - PAD * 2, 10, 5, "rgba(255,255,255,.22)");
-    if (done) pill(PAD, 94, Math.max(10, (W - PAD * 2) * done / all.length), 10, 5, "#ffd25e");
+    if (done) pill(PAD, 94, Math.max(10, (W - PAD * 2) * done / all.length), 10, 5, "#f7d154");
 
     all.forEach((x, i) => {
       const y = HEAD + 8 + i * ROW, cy = y + ROW / 2;
-      if (i) { c.fillStyle = "#dfe9ec"; c.fillRect(PAD, y, W - PAD * 2, 1); }
+      if (i) { c.fillStyle = "#d3dec9"; c.fillRect(PAD, y, W - PAD * 2, 1); }
       if (x.place) {
-        const col = PLACE_COLORS[x.place - 1] || ["#e3f1f4", "#0b6e7f"];
+        const col = PLACE_COLORS[x.place - 1] || ["#dbe8cf", "#2f6a4a"];
         circle(PAD + 14, cy, 14, col[0]);
         text(String(x.place), PAD + 14, cy + 1, 13, 800, col[1], "center");
       }
-      circle(PAD + 58, cy, 20, "#d5e8ec");
+      circle(PAD + 58, cy, 20, "#cfe0c3");
       if (x.img) {
         c.save(); c.beginPath(); c.arc(PAD + 58, cy, 20, 0, 7); c.clip();
         const s = Math.min(x.img.width, x.img.height);
         c.drawImage(x.img, (x.img.width - s) / 2, (x.img.height - s) / 2, s, s, PAD + 38, cy - 20, 40, 40);
         c.restore();
-      } else text((UI.shownName(x.name)[0] || "?").toUpperCase(), PAD + 58, cy + 1, 16, 700, "#0b6e7f", "center");
+      } else text((UI.shownName(x.name)[0] || "?").toUpperCase(), PAD + 58, cy + 1, 16, 700, "#2f6a4a", "center");
       const col = RANK_COLORS[x.rank] || RANK_COLORS.B;
       pill(W - PAD - 44, cy - 12, 44, 24, 8, col[0]);
       text(x.rank, W - PAD - 22, cy + 1, 12, 800, col[1], "center");
-      if (x.checked || x.points) text(signed(x.points), W - PAD - 58, cy + 1, 14, 700, x.points > 0 ? "#1b7a4c" : x.points < 0 ? "#b3261e" : "#5c7681", "right");
-      const ink = x.checked ? "#0d2f3d" : "#5c7681";
+      if (x.checked || x.points) text(signed(x.points), W - PAD - 58, cy + 1, 14, 700, x.points > 0 ? "#1b7a4c" : x.points < 0 ? "#b3261e" : "#536459", "right");
+      const ink = x.checked ? "#17271e" : "#536459";
       text(UI.shownName(x.name), PAD + 90, cy - 9, 15, 700, ink, "left", 265);
-      text(x.checked ? x.time || "Đã chấm" : "Chưa chấm công", PAD + 90, cy + 12, 13, 500, "#5c7681");
+      text(x.checked ? x.time || "Đã chấm" : "Chưa chấm công", PAD + 90, cy + 12, 13, 500, "#536459");
     });
-    text("Cập nhật lúc " + now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }), W / 2, H - 22, 12, 500, "#5c7681", "center");
+    text("Cập nhật lúc " + now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }), W / 2, H - 22, 12, 500, "#536459", "center");
     return canvas;
   }
 
@@ -180,12 +184,15 @@
     page.classList.add("show");
     page.setAttribute("aria-hidden", "false");
     window.syncQuickTools();
+    clearTimeout(enterTimer); enterTimer = 0;
+    $("clv6List").classList.add("enter");
     render();
     refresh();
   }
   function close() {
     page.classList.remove("show");
     page.setAttribute("aria-hidden", "true");
+    clearTimeout(enterTimer); enterTimer = 0;
     window.syncQuickTools();
     window.SrankCore.callbacks.renderLanding();
   }

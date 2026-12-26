@@ -96,11 +96,11 @@
         <div id="shopCollection" style="display:none"><div class="shop-collection-grid" id="shopCollectionGrid"></div></div>
         <div class="shop-spin" id="shopSpin" style="display:none">
           <div class="shop-spin-stage">
-            <svg class="shop-spin-pointer" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42 4 18a16 16 0 1 1 28 0z" fill="#d8470f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="18" cy="15" r="5" fill="#fff"/></svg>
+            <svg class="shop-spin-pointer" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42 4 18a16 16 0 1 1 28 0z" fill="#d5301f" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="18" cy="15" r="5" fill="#fff"/></svg>
             <svg class="shop-spin-wheel" id="shopSpinWheel" viewBox="0 0 400 400" role="img" aria-label="Vòng quay 20 ô, từ 10 đến 200 điểm">
-              <circle cx="200" cy="200" r="196" fill="#0a5a6b"/><g id="shopSpinWheelG"></g>
-              <circle cx="200" cy="200" r="42" fill="#fff" stroke="#0a5a6b" stroke-width="6"/>
-              <g fill="#0b6e7f"><ellipse cx="200" cy="209" rx="14" ry="11"/><ellipse cx="183" cy="196" rx="5.5" ry="7"/><ellipse cx="193.5" cy="185" rx="5.5" ry="7.5"/><ellipse cx="206.5" cy="185" rx="5.5" ry="7.5"/><ellipse cx="217" cy="196" rx="5.5" ry="7"/></g>
+              <circle cx="200" cy="200" r="196" fill="#173d2c"/><g id="shopSpinWheelG"></g>
+              <circle cx="200" cy="200" r="42" fill="#fff" stroke="#173d2c" stroke-width="6"/>
+              <g fill="#2f6a4a"><ellipse cx="200" cy="209" rx="14" ry="11"/><ellipse cx="183" cy="196" rx="5.5" ry="7"/><ellipse cx="193.5" cy="185" rx="5.5" ry="7.5"/><ellipse cx="206.5" cy="185" rx="5.5" ry="7.5"/><ellipse cx="217" cy="196" rx="5.5" ry="7"/></g>
             </svg>
           </div>
           <p class="shop-spin-status" id="shopSpinStatus">Đang tải…</p>
@@ -168,8 +168,8 @@
     return page;
   }
 
-  const WHEEL_COLORS = ["#ffd25e", "#0f8296", "#ffffff", "#ef6a3a"];
-  const WHEEL_INK = ["#5a3a00", "#ffffff", "#0b6e7f", "#ffffff"];
+  const WHEEL_COLORS = ["#f7d154", "#2f6a4a", "#ffffff", "#d5301f"];
+  const WHEEL_INK = ["#5a3a00", "#ffffff", "#2f6a4a", "#ffffff"];
 
   function buildWheel() {
     const g = $("shopSpinWheelG");

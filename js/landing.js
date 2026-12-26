@@ -22,9 +22,9 @@
     <path d="M4 70c8-22 30-30 52-30 4-10 8-19 12-23 3-2 5 0 7 3l6 10c8-2 16-2 24 0l6-10c2-3 5-5 7-3 5 5 9 14 12 24 40-14 92-8 118 29z"/></svg>`;
   root.innerHTML = `
     <section class="scene">
-      <div class="hero-text"><div data-slot="kicker"></div><div data-slot="title"></div><div data-slot="line" class="landing-dynamic-wrap"></div></div>
+      <div class="hero"><div data-slot="leaf"></div><div class="hero-text"><div data-slot="kicker"></div><div data-slot="title"></div><div data-slot="line" class="landing-dynamic-wrap"></div></div></div>
       <div class="sea" aria-hidden="true">${CAT_ISLAND}<i></i><i></i><i></i></div>
-      <div class="island"><svg class="sand" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 62C40 20 120 4 200 4s160 16 200 58c-30 20-110 28-200 28S30 82 0 62z" fill="#e9c27e"/><path d="M12 54C54 18 126 4 200 4s146 14 188 50c-40 16-106 22-188 22S52 70 12 54z" fill="#fbe3ae"/></svg>
+      <div class="island"><svg class="sand" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 62C40 20 120 4 200 4s160 16 200 58c-30 20-110 28-200 28S30 82 0 62z" fill="#d9b06a"/><path d="M12 54C54 18 126 4 200 4s146 14 188 50c-40 16-106 22-188 22S52 70 12 54z" fill="#f6dc9c"/></svg>
         ${PALM}<div data-slot="podium" class="landing-court"></div></div>
     </section>
     <section class="home-sheet" aria-label="Chấm công hôm nay"><div data-slot="done"></div><div data-slot="court"></div></section>
@@ -54,6 +54,13 @@
     document.documentElement.dataset.sky = h >= 5 && h < 10 ? "morning" : h >= 10 && h < 16 ? "day" : h >= 16 && h < 19 ? "dusk" : "night";
   }
 
+  /* ---------- Tờ lịch hôm nay: thứ Bảy xanh, Chủ nhật đỏ như lịch bloc ---------- */
+  const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
+  function renderLeaf() {
+    const d = new Date(Date.now() + VN_OFFSET), dow = d.getUTCDay();
+    put("leaf", `<div class="leaf${dow === 0 ? " sun" : dow === 6 ? " sat" : ""}"><span>Tháng ${d.getUTCMonth() + 1}</span><b>${d.getUTCDate()}</b><span>${WEEKDAYS[dow]}</span></div>`);
+  }
+
   /* ---------- Dòng chữ dưới tiêu đề: lời chạy hoặc đếm ngược ---------- */
   const PHRASE_MS = 3500;
   let phrases = [], phraseIndex = 0, phraseAt = 0;
@@ -71,6 +78,7 @@
   setInterval(() => {
     if (document.hidden || document.documentElement.classList.contains("page-open")) return;
     renderLine();
+    renderLeaf();
     setSky();
   }, 1000);
 
@@ -102,15 +110,18 @@
     if (!total) return '<p class="home-empty">Đang tải danh sách…</p>';
     const mine = me();
     const rest = list.slice(3).map((p, i) => `
-      <li class="courtier${p.name === mine ? " me" : ""}" data-name="${esc(p.name)}">
+      <li class="courtier${p.name === mine ? " me" : ""}" data-name="${esc(p.name)}" style="--i:${i}">
         <span class="courtier-rank">${i + 4}</span>${UI.avatarHTML(p.name, "courtier-avatar")}
         <span class="courtier-name">${esc(UI.shownName(p.name))}</span><time>${esc(p.time)}</time></li>`).join("");
-    const missing = total - list.length;
+    const here = new Set(list.map(p => p.name));
+    const waiting = S.names.filter(n => !here.has(n));
+    const waitingHTML = waiting.map((n, i) => `<li class="${n === mine ? "me" : ""}" style="--i:${Math.max(0, list.length - 3) + i}">${UI.avatarHTML(n)}<span>${esc(UI.shownName(n))}</span></li>`).join("");
     return `<div class="home-progress"><h2><b>${list.length}</b>/${total} người đã chấm công</h2>
         <button type="button" class="text-btn" data-go="checklist">Xem checklist${UI.icon("right")}</button>
         <div class="bar"><i style="width:${Math.round(list.length * 100 / total)}%"></i></div></div>
       ${rest ? `<h3>Quần thần</h3><ol class="courtiers">${rest}</ol>` : ""}
-      ${missing && !rest ? `<p class="home-empty">${list.length ? `Còn ${missing} người chưa chấm công.` : "Chưa ai lên bục. Người chấm công sớm nhất hôm nay sẽ làm Vua Mèo."}</p>` : ""}`;
+      ${list.length ? "" : '<p class="home-empty">Chưa ai lên bục. Người chấm công sớm nhất hôm nay sẽ làm Vua Mèo.</p>'}
+      ${waiting.length ? `<h3>Còn ${waiting.length} người chưa chấm công</h3><ul class="waiting">${waitingHTML}</ul>` : ""}`;
   }
 
   /* ---------- Nút chính ---------- */
@@ -129,7 +140,8 @@
   }
 
   /* ---------- Vẽ ---------- */
-  let lastPodium = "";
+  let lastPodium = "", entered = false;
+  root.classList.add("enter");
   function render() {
     const list = checkedList();
     const kicker = window.__getKickerRender ? window.__getKickerRender() : null;
@@ -139,7 +151,9 @@
     /* id gradient trong SVG đổi sau mỗi lần dựng, nên so sánh bằng dữ liệu */
     const sig = JSON.stringify(list.slice(0, 3).map(p => [p.name, UI.shownName(p.name), p.time, S.getAvatarUrl(p.name)]));
     if (sig !== lastPodium && window.AttendanceCourt) { slots.podium.el.innerHTML = podiumHTML(list); lastPodium = sig; }
+    renderLeaf();
     put("court", courtHTML(list));
+    if (S.names.length && !entered) { entered = true; setTimeout(() => root.classList.remove("enter"), 1500); }
     const info = window.__getCtaInfo ? window.__getCtaInfo() : { text: "Đang tải…", action: "loading", locked: true };
     const done = info.action === "shop";
     put("done", done ? ctaHTML(info, list) : "");

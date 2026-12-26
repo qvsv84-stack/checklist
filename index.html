@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a5a6b">
+<meta name="theme-color" content="#173d2c">
 <meta name="color-scheme" content="light">
 <meta name="format-detection" content="telephone=no">
 <title>Đảo Mèo</title>
@@ -24,6 +24,8 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://tumjcsaexddioecwjolp.supabase.co" crossorigin>
 <link rel="preload" href="/fonts/bvp-latin-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yeseva-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/yeseva-vietnamese.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/bvp-vietnamese-500.woff2" as="font" type="font/woff2" crossorigin>
 
 <link rel="stylesheet" href="css/base.css">
@@ -86,7 +88,7 @@
 <!-- ═════ TRANG CHỦ ═════ -->
 <main id="space">
   <div class="sky" aria-hidden="true">
-    <i class="sky-orb"></i><i class="sky-stars"></i>
+    <i class="sky-stars"></i>
     <svg class="cloud cloud-1" viewBox="0 0 120 44"><path d="M18 42a16 16 0 0 1 2-32 24 24 0 0 1 44-4 20 20 0 0 1 32 10 13 13 0 0 1 6 26z"/></svg>
     <svg class="cloud cloud-2" viewBox="0 0 120 44"><path d="M18 42a16 16 0 0 1 2-32 24 24 0 0 1 44-4 20 20 0 0 1 32 10 13 13 0 0 1 6 26z"/></svg>
     <svg class="cloud cloud-3" viewBox="0 0 120 44"><path d="M18 42a16 16 0 0 1 2-32 24 24 0 0 1 44-4 20 20 0 0 1 32 10 13 13 0 0 1 6 26z"/></svg>
@@ -154,24 +156,26 @@
     </button>
     <select id="attendanceEmployee" aria-hidden="true" tabindex="-1" hidden></select>
   </div></header>
-  <div class="wrap page-body">
-    <div class="att-month">
-      <button id="attendancePrev" class="round-btn" type="button" aria-label="Tháng trước"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
-      <h2><span id="attendanceMonthLabel">Tháng 1</span> <span id="attendanceYearLabel">2026</span></h2>
-      <button id="attendanceNext" class="round-btn" type="button" aria-label="Tháng sau"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
-      <button id="attendanceTodayBtn" class="chip-btn" type="button">Tháng này</button>
-    </div>
+  <div class="wrap page-body att-layout">
     <div class="att-sum">
       <div class="s-work"><b id="attendanceWorkCount">0</b><span>ngày làm</span></div>
       <div class="s-off"><b id="attendanceOffCount">0</b><span>ngày nghỉ</span></div>
       <div class="s-leave"><b id="attendanceLeaveCount">0</b><span>ngày phép</span></div>
     </div>
-    <div class="att-cal">
+    <div class="bloc">
+      <div class="att-month">
+        <button id="attendancePrev" class="round-btn" type="button" aria-label="Tháng trước"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
+        <h2><span id="attendanceMonthLabel">Tháng 1</span> <span id="attendanceYearLabel">2026</span></h2>
+        <button id="attendanceNext" class="round-btn" type="button" aria-label="Tháng sau"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
+        <button id="attendanceTodayBtn" class="chip-btn" type="button">Tháng này</button>
+      </div>
       <div class="att-week" aria-hidden="true"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>
       <div id="attendanceGrid" class="att-grid"></div>
     </div>
-    <p class="note">Ngày thường chưa ghi trạng thái được tính là ngày làm.</p>
-    <p id="attendanceSyncStatus" class="att-footer-line" aria-live="polite"><span class="att-footer-text">Chưa đồng bộ</span></p>
+    <div class="att-foot">
+      <p class="note">Ngày thường chưa ghi trạng thái được tính là ngày làm.</p>
+      <p id="attendanceSyncStatus" class="att-footer-line" aria-live="polite"><span class="att-footer-text">Chưa đồng bộ</span></p>
+    </div>
   </div>
 </section>
 
