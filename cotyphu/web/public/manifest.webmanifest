@@ -1,0 +1,1 @@
+{ "name": "Cờ Tỷ Phú", "short_name": "Cờ Tỷ Phú", "start_url": "/", "display": "standalone", "background_color": "#173d2c", "theme_color": "#173d2c", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
