@@ -36,14 +36,19 @@ async function noOverflow(p: Page, where: string) {
   const w = await p.evaluate(() => [document.documentElement.scrollWidth, innerWidth] as const);
   assert.ok(w[0] <= w[1], `${where}: tràn ngang ${w}`);
 }
+/** Ván dài ngắn tùy xúc xắc, nên lỗi là khi màn hình đứng yên quá lâu, không phải khi ván dài. */
+const STUCK = 20_000, LONGEST = 240_000;
 /** Bấm nút chính trong bảng điều khiển cho đến khi `stop` đúng. */
-async function autoplay(p: Page, stop: () => Promise<boolean>, ms: number) {
-  const end = Date.now() + ms;
+async function autoplay(p: Page, stop: () => Promise<boolean>) {
+  const end = Date.now() + LONGEST;
+  let seen = "", moved = Date.now();
   while (!(await stop())) {
-    if (Date.now() > end) {
+    const now = await p.locator(".game").innerText();
+    if (now !== seen) { seen = now; moved = Date.now(); }
+    if (Date.now() - moved > STUCK || Date.now() > end) {
       const file = `ket-${process.pid}-${p.viewportSize()!.width}`;
       await shot(p, file);
-      throw new Error(`chơi quá lâu (xem ${file}.png): ${await p.locator(".dock").innerText()}`);
+      throw new Error(`ván đứng yên hoặc không kết thúc (xem ${file}.png): ${await p.locator(".dock").innerText()}`);
     }
     const main = p.locator(".dock .btn.main:enabled, .dock .btn.danger:enabled").first();
     const other = p.locator(".dock .prompt:not(.idle) .btn.plain:enabled").first();
@@ -98,13 +103,13 @@ const tests: Record<string, () => Promise<void>> = {
     await shot(p, "11-setup");
     await btn(p, "Bắt đầu").click();
     let moves = 0;
-    await autoplay(p, async () => ++moves > 6, 40_000);
+    await autoplay(p, async () => ++moves > 6);
     await p.reload();
     await btn(p, /Chơi tiếp ván dở/).click();
     await p.locator('[data-tile="31"]').click();
     await p.locator("dialog").waitFor(); await p.waitForTimeout(350); await shot(p, "12-tile-sheet");
     await p.keyboard.press("Escape");
-    await autoplay(p, async () => (await p.locator(".ranking").count()) > 0, 70_000);
+    await autoplay(p, async () => (await p.locator(".ranking").count()) > 0);
     await p.waitForTimeout(500); await shot(p, "13-end");
     await btn(p, "Xem lại ván").click();
     await p.locator("progress").waitFor();
@@ -135,7 +140,7 @@ const tests: Record<string, () => Promise<void>> = {
     await Promise.all([a, b].map((p) => p.locator(".board").waitFor()));
     await b.getByText("Vòng 1/5").waitFor();
     let n = 0, m = 0;
-    await Promise.all([autoplay(a, async () => ++n > 25, 30_000), autoplay(b, async () => ++m > 25, 30_000)]);
+    await Promise.all([autoplay(a, async () => ++n > 25), autoplay(b, async () => ++m > 25)]);
     await shot(a, "22-game-desktop"); await shot(b, "23-game-phone");
     await b.context().setOffline(true);
     // Chromium không ngắt WebSocket đang mở khi giả lập mất mạng, nên ngắt từ phía server.
@@ -147,7 +152,7 @@ const tests: Record<string, () => Promise<void>> = {
     await b.context().setOffline(false);
     await b.getByText("Mất kết nối. Đang nối lại").waitFor({ state: "detached" });
     const over = (p: Page) => async () => (await p.locator(".ranking").count()) > 0;
-    const both = await Promise.allSettled([autoplay(a, over(a), 45_000), autoplay(b, over(b), 45_000)]);
+    const both = await Promise.allSettled([autoplay(a, over(a)), autoplay(b, over(b))]);
     for (const r of both) if (r.status === "rejected") throw new Error(both.map((x) => (x.status === "rejected" ? String(x.reason) : "xong")).join(" | "));
     assert.deepEqual(await a.locator(".ranking strong").allInnerTexts(), await b.locator(".ranking strong").allInnerTexts());
     await b.waitForTimeout(400); await shot(b, "25-end-phone");
