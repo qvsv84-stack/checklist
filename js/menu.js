@@ -61,7 +61,7 @@
   $("homeUserBtn").addEventListener("click", openSheet);
   sheet.addEventListener("click", e => {
     /* Bấm nền, nút đóng, hoặc một mục bất kỳ đều đóng bảng */
-    if (e.target === sheet || e.target.closest("button")) closeSheet();
+    if (e.target === sheet || e.target.closest("button, a")) closeSheet();
   }, true);
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape" || !sheet.classList.contains("show")) return;
@@ -71,7 +71,6 @@
   }, true);
 
   $("menuLoginBtn").addEventListener("click", () => window.SRank.openLogin());
-  $("monopolyBtn").addEventListener("click", () => window.openMonopolyGame());
   $("editTitleBtn").addEventListener("click", () => window.__bdTitle.openTitleEditor());
   $("editContentBtn").addEventListener("click", () => window.__bdTitle.openLyricsEditor());
 
