@@ -15,10 +15,15 @@ const problems: string[] = [];
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const DESK = { viewport: { width: 1366, height: 768 } };
-async function open(name: string, o: BrowserContextOptions, prefs = {}, path = "/"): Promise<Page> {
+async function open(name: string, o: BrowserContextOptions, prefs = {}, path = "/", lag = 0): Promise<Page> {
   const ctx = await browser.newContext({ locale: "vi-VN", ...o });
   await ctx.addInitScript((p) => { if (!localStorage.getItem("ctp.prefs")) localStorage.setItem("ctp.prefs", JSON.stringify({ lang: "vi", sound: true, calm: false, fast: true, ...p })); }, prefs);
   const page = await ctx.newPage();
+  if (lag) await page.routeWebSocket(/./, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((m) => void setTimeout(() => server.send(m), lag));
+    server.onMessage((m) => void setTimeout(() => ws.send(m), lag));
+  });
   page.setDefaultTimeout(15_000);
   page.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/WebSocket|ERR_INTERNET|Failed to load resource/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
@@ -110,7 +115,7 @@ const tests: Record<string, () => Promise<void>> = {
     await p.locator(".hist li").first().waitFor(); await shot(p, "14-history");
   },
   async online() {
-    const a = await open("A", DESK), rules = { calm: true };
+    const a = await open("A", DESK, {}, "/", 100), rules = { calm: true };
     await btn(a, /Chơi với bạn/).click();
     await a.getByLabel("Tên của bạn").fill("Lan");
     await btn(a, "Vào chơi").click();
@@ -128,6 +133,7 @@ const tests: Record<string, () => Promise<void>> = {
     await a.waitForTimeout(300); await shot(a, "20-room-desktop"); await shot(b, "21-room-phone"); await noOverflow(b, "phòng chờ");
     await btn(a, "Bắt đầu").click();
     await Promise.all([a, b].map((p) => p.locator(".board").waitFor()));
+    await b.getByText("Vòng 1/5").waitFor();
     let n = 0, m = 0;
     await Promise.all([autoplay(a, async () => ++n > 25, 30_000), autoplay(b, async () => ++m > 25, 30_000)]);
     await shot(a, "22-game-desktop"); await shot(b, "23-game-phone");

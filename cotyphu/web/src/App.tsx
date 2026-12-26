@@ -112,6 +112,25 @@ function RulesPicker({ value, onChange, online }: { value: Rules; onChange: (r: 
   </>);
 }
 
+/** Giữ bản luật tại máy chủ phòng, vì chờ server phản hồi thì thanh kéo sẽ giật về giá trị cũ. Gửi gộp để kéo nhanh không vượt giới hạn tin nhắn. */
+function HostControls({ initial, seats }: { initial: Rules; seats: number }) {
+  const { t } = usePrefs();
+  const [rules, setRules] = useState(initial);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const change = (r: Rules) => {
+    setRules(r);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => net.send({ t: "rules", rules: r }), 250);
+  };
+  const start = () => { clearTimeout(timer.current); net.send({ t: "rules", rules }); net.send({ t: "start" }); };
+  return (<>
+    <RulesPicker online value={rules} onChange={change} />
+    {seats < 2 && <p>{t.needTwo}</p>}
+    <Btn kind="main" className="big" disabled={seats < 2} onClick={start}>{t.start}</Btn>
+  </>);
+}
+
 function BotSetup({ name, onBack, local }: { name: string; onBack: () => void; local: (s: LocalSession) => void }) {
   const { t } = usePrefs();
   const [n, setN] = useState(() => load("bot.n", 2));
@@ -193,9 +212,7 @@ function Online({ invite, clearInvite, onHome, say, openSettings, watch, oops }:
             {host && s.id !== net.id && <Btn kind="ghost" onClick={() => net.send({ t: "kick", id: s.id })}>{t.kick}</Btn>}</li>
             : <li key={i} className="empty"><span>{t.emptySeat}</span>{host && i === room.seats.length && (["easy", "medium", "hard"] as const).map((l) => <Btn key={l} aria-label={`${t.addBot}: ${t.levels[l]}`} icon="bot" onClick={() => net.send({ t: "addBot", level: l })}>{t.levels[l]}</Btn>)}</li>;
         })}</ul>
-        {host ? <><RulesPicker online value={room.rules} onChange={(r) => net.send({ t: "rules", rules: r })} />
-          {room.seats.length < 2 && <p>{t.needTwo}</p>}
-          <Btn kind="main" className="big" disabled={room.seats.length < 2} onClick={() => net.send({ t: "start" })}>{t.start}</Btn></> : <p className="wait">{t.waitingHost}</p>}
+        {host ? <HostControls key={room.code} initial={room.rules} seats={room.seats.length} /> : <p className="wait">{t.waitingHost}</p>}
         <section className="lobby-chat"><h2>{t.chat}</h2><Chat /></section>
       </Shell>);
   }
