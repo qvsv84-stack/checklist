@@ -216,7 +216,7 @@ test("đầu hàng giữa đấu giá, giữa trao đổi và khi là chủ nợ
 
   const u = game(3);
   own(u, 1, 31); u.players[0]!.cash = 5; own(u, 0, 5);
-  u.debt = { player: 0, amount: 38, to: 1 }; u.phase = "debt";
+  u.debt = { player: 0, amount: 38, to: 1, why: "rent" }; u.phase = "debt";
   assert.equal(act(u, 1, { t: "resign" }).debt!.to, null);
 });
 

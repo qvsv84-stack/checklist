@@ -1,16 +1,19 @@
-import { BOARD, groupOf, hasSet, price } from "@ctp/engine";
+import { BOARD, MAX_LEVEL, SIZE, groupOf, hasSet, price, type Tile, type TileId } from "@ctp/engine";
 import type { ReactNode } from "react";
-import { usePrefs } from "./prefs.ts";
+import { usePrefs } from "../prefs.ts";
+import { COLORS, Cat } from "../ui.tsx";
 import type { Stage } from "./stage.ts";
-import { COLORS, Cat } from "./ui.tsx";
 
-const SIDE = 8, CORNER = 1.32, SPAN = CORNER * 2 + 7;
-/** Hàng và cột (0..8), đi theo chiều kim đồng hồ từ góc dưới bên phải. */
-const cell = (i: number): [number, number] =>
-  i < 8 ? [SIDE, SIDE - i] : i < 16 ? [SIDE - (i - 8), 0] : i < 24 ? [0, i - 16] : [i - 24, SIDE];
+const SIDE = SIZE / 4, CORNER = 1.32, SPAN = CORNER * 2 + SIDE - 1;
+const SIDES = ["south", "west", "north", "east"] as const;
+/** Hàng và cột (0..SIDE), đi theo chiều kim đồng hồ từ góc dưới bên phải. */
+const cell = (i: number): [number, number] => {
+  const k = i % SIDE;
+  return ([[SIDE, SIDE - k], [SIDE - k, 0], [0, k], [k, SIDE]] as const)[Math.floor(i / SIDE)]! as [number, number];
+};
 const mid = (k: number): number => ((k === 0 ? CORNER / 2 : k === SIDE ? SPAN - CORNER / 2 : CORNER + k - 0.5) / SPAN) * 100;
 
-const ART: Record<string, string> = {
+const ART: Partial<Record<TileId | Tile["kind"], string>> = {
   start: "M5 12h12M12 6l6 6-6 6", jail: "M6 4v16M10.700 4v16M15.300 4v16M20 4v16M4 4h18M4 20h18", festival: "M12 3v3M8 6h8l2 5-2 5H8l-2-5zM12 16v5M9 21h6",
   gotojail: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 9l6 6M15 9l-6 6", chance: "M8 9a4 4 0 1 1 6 3.500c-1.500 1-2 1.600-2 3M12 19v.200", tax: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", station: "M7 4h10v11H7zM7 10h10M9 19l-2 2M15 19l2 2M9 15l-1 2h8l-1-2",
   sb_danang: "M12 3v6l8 5v2l-8-2v4l2 2H10l2-2v-4l-8 2v-2l8-5", cang_haiphong: "M12 4v16M8 8h8M5 13c0 4 3 7 7 7s7-3 7-7M12 4a1.500 1.500 0 1 0 0 .010",
@@ -26,14 +29,14 @@ export function Board({ stage, onTile, highlight, names, children }: {
     <div className="board">
       {BOARD.map((tile, i) => {
         const [r, c] = cell(i), d = state.deeds[i], g = groupOf(i), owner = d?.owner ?? null;
-        const side = i % 8 === 0 ? "corner" : i < 8 ? "south" : i < 16 ? "west" : i < 24 ? "north" : "east";
-        const label = [t.tiles[tile.id], price(i) ? m(price(i)) : "", owner !== null ? `${t.owner}: ${names[owner]}` : "", d?.mortgaged ? t.mortgaged : "", d?.level ? (d.level === 5 ? t.resort : t.houses(d.level)) : ""].filter(Boolean).join(", ");
+        const side = i % SIDE === 0 ? "corner" : SIDES[Math.floor(i / SIDE)];
+        const label = [t.tiles[tile.id], price(i) ? m(price(i)) : "", owner !== null ? `${t.owner}: ${names[owner]}` : "", d?.mortgaged ? t.mortgaged : "", d?.level ? t.houses(d.level) : ""].filter(Boolean).join(", ");
         const art = ART[tile.id] ?? ART[tile.kind];
         return (
           <button key={i} type="button" aria-label={label} onClick={() => onTile(i)} data-tile={i}
             className={`tile ${side} ${tile.kind} ${g ? `g-${g}` : ""} ${highlight === i ? "hot" : ""} ${d?.mortgaged ? "mort" : ""} ${owner !== null && hasSet(state, owner, i) ? "set" : ""}`}
             style={{ gridRow: r + 1, gridColumn: c + 1, ...(owner !== null && { "--own": COLORS[owner] }) } as React.CSSProperties}>
-            {g && <i className="band">{d!.level > 0 && (d!.level === 5 ? <em className="resort" /> : Array.from({ length: d!.level }, (_, k) => <em key={k} />))}</i>}
+            {g && <i className="band">{d!.level > 0 && (d!.level === MAX_LEVEL ? <em className="resort" /> : Array.from({ length: d!.level }, (_, k) => <em key={k} />))}</i>}
             {art && <svg className="art" viewBox="0 0 24 24" aria-hidden="true"><path d={art} /></svg>}
             <span className="tname">{t.tiles[tile.id]}</span>
             {price(i) > 0 && owner === null && <span className="tprice">{price(i)}</span>}

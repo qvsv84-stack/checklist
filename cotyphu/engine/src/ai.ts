@@ -1,8 +1,9 @@
 import { BOARD, JAIL_FEE, SIZE, groupOf, houseCost, price, redeemCost, tilesInGroup } from "./board.ts";
+import type { BotLevel } from "./rules.ts";
 import {
-  actor, canTradeTile, hasSet, liquidity, minBid, ownedBy, rentFor, whyNot,
-  type Action, type BotLevel, type Offer, type PublicState,
-} from "./game.ts";
+  actor, canTradeTile, MIN_RAISE, hasSet, liquidity, minBid, ownedBy, rentFor, stepOf, whyNot,
+  type Action, type Offer, type PublicState,
+} from "./state.ts";
 
 /** Bot chỉ nhìn PublicState, nên không biết trước xúc xắc hay lá bài. */
 
@@ -20,10 +21,8 @@ function worth(s: PublicState, p: number, tile: number): number {
   return base * (1 + 0.25 * mine);
 }
 
-/** Tiền mặt nên giữ: tiền thuê cao nhất có thể gặp trong một lượt đi. */
-function reserve(s: PublicState, p: number, level: BotLevel): number {
-  if (level === "easy") return 250;
-  if (level === "medium") return 220;
+/** Tiền mặt nên giữ, dựa trên tiền thuê cao nhất có thể gặp trong một lượt đi. */
+function rentReserve(s: PublicState, p: number): number {
   let worst = 0;
   for (let k = 2; k <= 12; k++) {
     const i = (s.players[p]!.pos + k) % SIZE;
@@ -32,7 +31,7 @@ function reserve(s: PublicState, p: number, level: BotLevel): number {
   return Math.min(200, 30 + worst * 0.2);
 }
 
-function holdings(s: PublicState, p: number, tiles: ReadonlySet<number>): number {
+function holdings(s: PublicState, tiles: ReadonlySet<number>): number {
   let v = 0;
   for (const i of tiles) {
     const g = groupOf(i);
@@ -42,16 +41,16 @@ function holdings(s: PublicState, p: number, tiles: ReadonlySet<number>): number
   return v;
 }
 /** Lợi ích ròng của một đề nghị đối với `p`. */
-export function tradeGain(s: PublicState, p: number, o: Offer & { from: number }): number {
+function tradeGain(s: PublicState, p: number, o: Offer & { from: number }): number {
   const mine = new Set(ownedBy(s, p));
-  const before = holdings(s, p, mine);
+  const before = holdings(s, mine);
   const [lose, gain, cash] = p === o.from ? [o.give, o.get, o.getCash - o.giveCash] : [o.get, o.give, o.giveCash - o.getCash];
   lose.forEach((i) => mine.delete(i));
   gain.forEach((i) => mine.add(i));
-  return holdings(s, p, mine) - before + cash;
+  return holdings(s, mine) - before + cash;
 }
 
-/** Bot khó xin mua ô còn thiếu của một bộ, với giá thấp nhất mà bên kia có lý do để nhận. */
+/** Xin mua ô còn thiếu của một bộ, với giá thấp nhất mà bên kia có lý do để nhận. */
 function proposal(s: PublicState, p: number): Action | null {
   if (s.tradesThisTurn > 0) return null;
   const me = s.players[p]!;
@@ -69,76 +68,109 @@ function proposal(s: PublicState, p: number): Action | null {
   return null;
 }
 
+type Rand = () => number;
+/** Tính cách của từng mức. Thêm hoặc chỉnh một mức chỉ cần sửa ở đây. */
+type Style = {
+  /** Tiền mặt muốn giữ lại. */
+  reserve(s: PublicState, p: number): number;
+  acceptsTrade(mine: number, theirs: number): boolean;
+  /** Giá cao nhất chịu trả khi đấu giá, và mỗi lần nâng bao nhiêu. */
+  bidCap(s: PublicState, p: number, tile: number, rand: Rand): number;
+  raise(rand: Rand): number;
+  /** `left` là tiền còn lại nếu mua. */
+  buys(s: PublicState, p: number, left: number, keep: number, rand: Rand): boolean;
+  /** Lượt này có nghĩ tới xây nhà và chuộc đất không. */
+  manages(rand: Rand): boolean;
+  /** Dồn nhà lên cấp 3 trước, vì đó là mốc tiền thuê tăng mạnh nhất. */
+  rushesLevel3: boolean;
+  offersTrades: boolean;
+  paysJail: boolean;
+  /** Cuối ván ngồi tù lại an toàn hơn đi vào đất người khác. */
+  hidesInJail: boolean;
+};
+const casualRaise = (rand: Rand): number => MIN_RAISE + 10 * Math.floor(rand() * 3);
+const STYLES: Record<BotLevel, Style> = {
+  easy: {
+    reserve: () => 250, acceptsTrade: (mine) => mine > -20,
+    bidCap: (_s, _p, tile, rand) => price(tile) * (0.2 + rand() * 0.3), raise: casualRaise,
+    buys: (_s, _p, left, keep, rand) => left >= keep && rand() < 0.7,
+    manages: (rand) => rand() < 0.2, rushesLevel3: false, offersTrades: false, paysJail: false, hidesInJail: false,
+  },
+  medium: {
+    reserve: () => 220, acceptsTrade: (mine) => mine > 20,
+    bidCap: (_s, _p, tile) => price(tile) * 0.8, raise: casualRaise,
+    buys: (_s, _p, left, keep) => left >= keep / 2,
+    manages: () => true, rushesLevel3: false, offersTrades: false, paysJail: true, hidesInJail: false,
+  },
+  hard: {
+    reserve: rentReserve, acceptsTrade: (mine, theirs) => mine > 30 && mine > theirs * 0.8,
+    bidCap: (s, p, tile) => Math.min(worth(s, p, tile), price(tile) * 1.3) * 0.95, raise: () => MIN_RAISE,
+    buys: (s, p, left, keep) => { const tile = s.players[p]!.pos; return left >= (worth(s, p, tile) > price(tile) * 1.5 ? 0 : keep / 2); },
+    manages: () => true, rushesLevel3: true, offersTrades: true, paysJail: true, hidesInJail: true,
+  },
+};
+
 /** Nước đi cho người đang phải quyết định. Luôn hợp lệ. `rand` trả về số trong [0,1). */
-export function decide(s: PublicState, level: BotLevel, rand: () => number = Math.random): Action {
-  const p = actor(s)!;
-  const me = s.players[p]!;
-  const mine = ownedBy(s, p);
-  const keep = reserve(s, p, level);
-
-  if (s.trade) {
-    const gain = tradeGain(s, p, s.trade), theirs = tradeGain(s, s.trade.from, s.trade);
-    const ok = level === "easy" ? gain > -20 : level === "medium" ? gain > 20 : gain > 30 && gain > theirs * 0.8;
-    return { t: ok ? "accept" : "reject" };
-  }
-  if (s.auction) {
-    const { tile, bid } = s.auction;
-    const cap = level === "easy" ? price(tile) * (0.2 + rand() * 0.3) : level === "medium" ? price(tile) * 0.8 : Math.min(worth(s, p, tile), price(tile) * 1.3) * 0.95;
-    const limit = Math.min(cap, me.cash - keep / 2);
-    if (minBid(s) > limit) return { t: "pass" };
-    const jump = level === "hard" ? 10 : 10 + 10 * Math.floor(rand() * 3);
-    return { t: "bid", amount: Math.min(me.cash, Math.max(minBid(s), Math.min(bid + jump, Math.floor(limit)))) };
-  }
-  if (s.debt) {
-    if (me.cash >= s.debt.amount) return { t: "payDebt" };
-    if (liquidity(s, p) < s.debt.amount) return { t: "bankrupt" };
-    // Thế chấp ô lẻ trước, rồi mới bán nhà, cuối cùng là phá bộ.
-    const opts = mine.filter((i) => !whyNot(s, p, { t: "mortgage", tile: i }));
-    const loose = opts.filter((i) => !hasSet(s, p, i)).sort((a, b) => price(a) - price(b));
-    if (loose.length) return { t: "mortgage", tile: loose[0]! };
-    const house = mine.filter((i) => !whyNot(s, p, { t: "sell", tile: i })).sort((a, b) => price(a) - price(b));
-    return house.length ? { t: "sell", tile: house[0]! } : { t: "mortgage", tile: opts[0]! };
-  }
-  if (s.phase === "buy") {
-    const cost = price(me.pos);
-    if (me.cash < cost) return { t: "decline" };
-    if (level === "easy") return { t: me.cash - cost >= keep && rand() < 0.7 ? "buy" : "decline" };
-    if (level === "medium") return { t: me.cash - cost >= keep / 2 ? "buy" : "decline" };
-    return { t: me.cash - cost >= (worth(s, p, me.pos) > cost * 1.5 ? 0 : keep / 2) ? "buy" : "decline" };
-  }
-
-  // roll hoặc manage: quản lý tài sản trước khi đi tiếp
-  if (level !== "easy" || rand() < 0.2) {
-    const build = mine
-      .filter((i) => !whyNot(s, p, { t: "build", tile: i }) && me.cash - houseCost(i) >= keep)
-      // Cấp 3 là mốc tiền thuê tăng mạnh nhất, nên bot khó dồn lên cấp 3 trước.
-      .sort((a, b) => (level === "hard" ? Number(s.deeds[a]!.level >= 3) - Number(s.deeds[b]!.level >= 3) : 0) || price(b) - price(a));
-    if (build.length) return { t: "build", tile: build[0]! };
-    const redeem = mine.filter((i) => !whyNot(s, p, { t: "redeem", tile: i }) && me.cash - redeemCost(i) >= keep + (hasSet(s, p, i) ? 0 : 200));
-    if (redeem.length) return { t: "redeem", tile: redeem.sort((a, b) => Number(hasSet(s, p, b)) - Number(hasSet(s, p, a)))[0]! };
-  }
-  if (level === "hard") {
-    const offer = proposal(s, p);
-    if (offer) return offer;
-  }
-  if (s.phase === "roll") {
-    if (me.jail) {
-      // Cuối ván ngồi tù lại an toàn hơn đi vào đất người khác.
-      const danger = level === "hard" && s.players.some((_, i) => i !== p && ownedBy(s, i).some((k) => s.deeds[k]!.level >= 3));
-      if (!danger) {
-        if (me.passes) return { t: "usePass" };
-        if (level !== "easy" && me.cash >= JAIL_FEE + keep) return { t: "payJail" };
-      }
+export function decide(s: PublicState, level: BotLevel, rand: Rand = Math.random): Action {
+  const p = actor(s)!, me = s.players[p]!, style = STYLES[level], keep = style.reserve(s, p);
+  switch (stepOf(s)) {
+    case "trade": return { t: style.acceptsTrade(tradeGain(s, p, s.trade!), tradeGain(s, s.trade!.from, s.trade!)) ? "accept" : "reject" };
+    case "auction": {
+      const { tile, bid } = s.auction!, limit = Math.min(style.bidCap(s, p, tile, rand), me.cash - keep / 2);
+      if (minBid(s) > limit) return { t: "pass" };
+      return { t: "bid", amount: Math.min(me.cash, Math.max(minBid(s), Math.min(bid + style.raise(rand), Math.floor(limit)))) };
     }
-    return { t: "roll" };
+    case "debt": return raiseCash(s, p);
+    case "buy": {
+      const left = me.cash - price(me.pos);
+      return { t: left >= 0 && style.buys(s, p, left, keep, rand) ? "buy" : "decline" };
+    }
   }
-  return { t: "end" };
+  // roll hoặc manage: quản lý tài sản trước khi đi tiếp
+  const deal = (style.manages(rand) ? improve(s, p, keep, style.rushesLevel3) : null) ?? (style.offersTrades ? proposal(s, p) : null);
+  if (deal) return deal;
+  if (s.phase === "manage") return { t: "end" };
+  const danger = style.hidesInJail && s.players.some((_, i) => i !== p && ownedBy(s, i).some((k) => s.deeds[k]!.level >= 3));
+  if (me.jail && !danger) {
+    if (me.passes) return { t: "usePass" };
+    if (style.paysJail && me.cash >= JAIL_FEE + keep) return { t: "payJail" };
+  }
+  return { t: "roll" };
+}
+
+/** Đang nợ: thế chấp ô lẻ trước, rồi mới bán nhà, cuối cùng là phá bộ. */
+function raiseCash(s: PublicState, p: number): Action {
+  const owed = s.debt!.amount, mine = ownedBy(s, p);
+  if (s.players[p]!.cash >= owed) return { t: "payDebt" };
+  if (liquidity(s, p) < owed) return { t: "bankrupt" };
+  const cheapest = (tiles: number[]) => tiles.sort((a, b) => price(a) - price(b))[0];
+  const opts = mine.filter((i) => !whyNot(s, p, { t: "mortgage", tile: i }));
+  const loose = cheapest(opts.filter((i) => !hasSet(s, p, i)));
+  if (loose !== undefined) return { t: "mortgage", tile: loose };
+  const house = cheapest(mine.filter((i) => !whyNot(s, p, { t: "sell", tile: i })));
+  return house !== undefined ? { t: "sell", tile: house } : { t: "mortgage", tile: opts[0]! };
+}
+
+/** Xây nhà, không thì chuộc đất, nếu còn dư tiền. */
+function improve(s: PublicState, p: number, keep: number, rushLevel3: boolean): Action | null {
+  const mine = ownedBy(s, p), spare = s.players[p]!.cash - keep;
+  const high = (i: number) => (rushLevel3 ? Number(s.deeds[i]!.level >= 3) : 0), set = (i: number) => Number(hasSet(s, p, i));
+  const build = mine.filter((i) => !whyNot(s, p, { t: "build", tile: i }) && spare >= houseCost(i))
+    .sort((a, b) => high(a) - high(b) || price(b) - price(a))[0];
+  if (build !== undefined) return { t: "build", tile: build };
+  const redeem = mine.filter((i) => !whyNot(s, p, { t: "redeem", tile: i }) && spare >= redeemCost(i) + (set(i) ? 0 : 200))
+    .sort((a, b) => set(b) - set(a))[0];
+  return redeem !== undefined ? { t: "redeem", tile: redeem } : null;
 }
 
 /** Nước đi an toàn khi hết giờ: không mua, không ra giá, không nhận trao đổi. */
 export function timeoutAction(s: PublicState): Action {
-  if (s.trade) return { t: "reject" };
-  if (s.auction) return { t: "pass" };
-  if (s.debt) return decide(s, "medium");
-  return { t: s.phase === "buy" ? "decline" : s.phase === "roll" ? "roll" : "end" };
+  switch (stepOf(s)) {
+    case "trade": return { t: "reject" };
+    case "auction": return { t: "pass" };
+    case "debt": return raiseCash(s, actor(s)!);
+    case "buy": return { t: "decline" };
+    case "roll": return { t: "roll" };
+    default: return { t: "end" };
+  }
 }

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { buildApp } from "./app.ts";
+import { daoMeo } from "./member.ts";
 import { MemoryStore, PgStore } from "./store.ts";
 
 const env = process.env;
@@ -7,15 +8,15 @@ const production = env.NODE_ENV === "production";
 if (production && (env.JWT_SECRET?.length ?? 0) < 32) throw new Error("JWT_SECRET phải dài ít nhất 32 ký tự");
 if (production && !env.DATABASE_URL) throw new Error("Thiếu DATABASE_URL");
 
-let store: MemoryStore | PgStore = new MemoryStore();
-if (env.DATABASE_URL) { store = new PgStore(env.DATABASE_URL); await store.migrate(); }
+const store = env.DATABASE_URL ? await PgStore.open(env.DATABASE_URL) : new MemoryStore();
 
+const list = (s?: string): string[] => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const { app, lobby } = await buildApp({
   store, production, log: true,
   secret: env.JWT_SECRET ?? randomBytes(32).toString("hex"),
-  trustProxy: env.TRUST_PROXY === "1",
   ipHeader: env.CLIENT_IP_HEADER?.toLowerCase(),
-  origins: env.ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean),
+  origins: list(env.ALLOWED_ORIGINS),
+  hostApp: env.APP_SUPABASE_URL && env.APP_SUPABASE_KEY ? daoMeo(env.APP_SUPABASE_URL, env.APP_SUPABASE_KEY, list(env.APP_ORIGINS)) : undefined,
   metricsToken: env.METRICS_TOKEN,
 });
 const restored = await lobby.restore();

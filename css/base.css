@@ -138,11 +138,19 @@ time, .num { font-variant-numeric: tabular-nums; }
 #menuLoginBtn { margin-top: 16px; }
 .sheet h3 { margin: 22px 0 10px; font-size: 15px; }
 .game-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.game { display: flex; text-decoration: none; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 92px; padding: 12px; border-radius: var(--r); color: #fff; font-size: 14px; font-weight: 700; text-align: left; line-height: 1.25; transition: transform .2s var(--ease); }
+.game { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 92px; padding: 12px; border-radius: var(--r); color: #fff; font-size: 14px; font-weight: 700; text-align: left; line-height: 1.25; transition: transform .2s var(--ease); }
 .game:hover { transform: translateY(-2px); }
 .game .i { width: 28px; height: 28px; }
 .g-snake { background: var(--moss); } .g-mono { background: var(--seal); } .g-card { background: var(--moss-deep); }
 .menu-list { margin-top: 14px; }
+
+/* ---------- Khung Cờ Tỷ Phú ---------- */
+html.ctp-open { overflow: hidden; }
+.ctp { position: fixed; inset: 0; z-index: 250; background: var(--moss-deep); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+.ctp iframe { display: block; width: 100%; height: 100%; border: 0; visibility: hidden; }
+.ctp.ready iframe { visibility: visible; } .ctp.ready .ctp-wait { display: none; }
+.ctp-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: #fff; }
+.ctp-wait b { font: 400 26px/1.25 var(--display); } .ctp-wait p { max-width: 34ch; color: #dcebd8; }
 .menu-list button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; text-align: left; font-weight: 700; border-top: 1px solid var(--line); }
 .menu-list button:hover { color: var(--moss); }
 .menu-list .i { color: var(--moss); }

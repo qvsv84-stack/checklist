@@ -1,13 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { DICTS, money, type Dict, type Lang } from "./i18n.ts";
 import { setSound } from "./sound.ts";
+import { load, store } from "./storage.ts";
 
-export function load<T>(key: string, fallback: T): T {
-  try { const v = localStorage.getItem(`ctp.${key}`); return v === null ? fallback : (JSON.parse(v) as T); } catch { return fallback; }
-}
-export function store(key: string, v: unknown): void {
-  try { if (v === null) localStorage.removeItem(`ctp.${key}`); else localStorage.setItem(`ctp.${key}`, JSON.stringify(v)); } catch { /* chế độ riêng tư hoặc hết chỗ */ }
-}
 export type Prefs = { lang: Lang; sound: boolean; calm: boolean; fast: boolean };
 type Ctx = Prefs & { t: Dict; m: (n: number) => string; set: (p: Partial<Prefs>) => void };
 

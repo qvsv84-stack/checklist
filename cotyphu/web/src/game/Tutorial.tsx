@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { usePrefs } from "./prefs.ts";
+import { usePrefs } from "../prefs.ts";
+import { Btn, Cat } from "../ui.tsx";
+import { LESSON, LESSON_STEPS as STEPS, type LessonStep } from "./lesson.ts";
 import type { Stage } from "./stage.ts";
-import { Btn, Cat } from "./ui.tsx";
 
-const STEPS = ["intro", "roll", "buy", "build", "end", "rent", "double", "jail", "money", "trade", "done"] as const;
 /** Bước nào có nút "Tiếp"; các bước còn lại chờ người chơi tự làm. */
-const READ = new Set(["intro", "rent", "double", "jail", "money", "trade"]);
+const READ: ReadonlySet<LessonStep> = new Set(["intro", "rent", "double", "jail", "money", "trade"]);
 
 export function Tutorial({ stage, mine, sheetOpen, onHome }: { stage: Stage; mine: boolean; sheetOpen: boolean; onHome: () => void }) {
   const { t } = usePrefs();
@@ -15,17 +15,19 @@ export function Tutorial({ stage, mine, sheetOpen, onHome }: { stage: Stage; min
 
   useEffect(() => {
     if (busy) return;
-    if (step === "roll" && state.phase === "buy" && mine) setI(2);
-    if (step === "buy" && state.deeds[5]!.owner === 0) setI(3);
-    if (step === "build" && (state.deeds[5]!.level > 0 || state.deeds[6]!.level > 0)) setI(4);
+    const goTo = (x: LessonStep) => setI(STEPS.indexOf(x));
+    const { target, owned } = LESSON;
+    if (step === "roll" && state.phase === "buy" && mine) goTo("buy");
+    if (step === "buy" && state.deeds[target]!.owner === 0) goTo("build");
+    if (step === "build" && (state.deeds[target]!.level > 0 || state.deeds[owned]!.level > 0)) goTo("end");
     // Người học làm khác hướng dẫn thì đi tiếp, không bắt làm lại.
-    if ((step === "buy" || step === "build") && state.turn !== 0) setI(4);
-    if (step === "end" && state.turn !== 0) setI(5);
+    if ((step === "buy" || step === "build") && state.turn !== 0) goTo("end");
+    if (step === "end" && state.turn !== 0) goTo("rent");
   }, [step, state, busy, mine]);
 
   // Bước thu tiền thuê chỉ hiện sau khi đối thủ đã đi xong.
   const ready = step !== undefined && !busy && (step !== "rent" || state.turn === 0) && !(step === "rent" && !paid && state.round < 2);
-  const target = !ready ? null : sheetOpen ? (step === "build" ? "build-5" : null) : { roll: "roll", buy: "buy", build: "assets", end: "end" }[step as string] ?? null;
+  const target = !ready ? null : sheetOpen ? (step === "build" ? `build-${LESSON.target}` : null) : { roll: "roll", buy: "buy", build: "assets", end: "end" }[step as string] ?? null;
   useEffect(() => {
     const el = target && document.querySelector(`[data-tut="${target}"]`);
     if (!el) return;
@@ -34,7 +36,7 @@ export function Tutorial({ stage, mine, sheetOpen, onHome }: { stage: Stage; min
   }, [target, state]);
 
   if (!ready || sheetOpen) return null;
-  const [title, text] = t.tut[step]!;
+  const [title, text] = t.tut[step];
   return (
     <aside className="coach" role="status">
       <Cat p={0} />
