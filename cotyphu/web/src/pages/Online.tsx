@@ -6,7 +6,7 @@ import { Chat } from "../Chat.tsx";
 import { Game } from "../game/Game.tsx";
 import { inviteUrl } from "../host.ts";
 import { LinkBar } from "../LinkBar.tsx";
-import { net, useNet } from "../net.ts";
+import { net, onlineSession, useNet } from "../net.ts";
 import { usePrefs } from "../prefs.ts";
 import { RulesPicker } from "../RulesPicker.tsx";
 import { Shell } from "../Shell.tsx";
@@ -40,7 +40,7 @@ export function Online({ invite, clearInvite }: { invite: string | null; clearIn
   useEffect(() => { if (link === "on" && invite) { net.send({ t: "join", code: invite }); clearInvite(); } }, [link, invite, clearInvite]);
   const playing = started && !!room && room.status !== "waiting";
   // Phiên chỉ tạo lại khi sang ván khác, không tạo lại mỗi lần phòng cập nhật.
-  const session = useMemo(() => (playing ? net.session() : null), [playing, room?.code]);
+  const session = useMemo(() => (playing ? onlineSession() : null), [playing, room?.code]);
   const leave = () => { net.send({ t: "leave" }); home(); };
 
   if (session && room) return (
@@ -55,7 +55,7 @@ export function Online({ invite, clearInvite }: { invite: string | null; clearIn
         </div></>} />);
 
   if (room) {
-    const host = room.host === id, url = inviteUrl(room.code);
+    const host = room.host === id, url = inviteUrl(room.code, "phong", "/r/");
     return (
       <Shell title={t.room} onBack={leave}>
         <div className="ticket"><small>{t.roomCode}</small><output>{room.code}</output><p>{t.shareHint}</p>

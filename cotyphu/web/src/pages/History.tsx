@@ -1,6 +1,6 @@
 import type { MatchSummary } from "@ctp/protocol";
 import { useApp } from "../app.ts";
-import { useFetch } from "../net.ts";
+import { useFetch } from "../link.ts";
 import { usePrefs } from "../prefs.ts";
 import { LocalSession } from "../session.ts";
 import { Shell } from "../Shell.tsx";

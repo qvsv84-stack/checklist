@@ -1,7 +1,7 @@
 import { LIMITS, type User } from "@ctp/protocol";
 import { useState } from "react";
 import { useApp } from "./app.ts";
-import { api } from "./net.ts";
+import { api } from "./link.ts";
 import { usePrefs } from "./prefs.ts";
 import { Btn } from "./ui.tsx";
 

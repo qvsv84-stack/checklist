@@ -1,9 +1,5 @@
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 4;
-export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
-export type BotLevel = (typeof BOT_LEVELS)[number];
-/** Đủ cho một bàn toàn máy. */
-export const BOT_NAMES = ["Mướp", "Tam Thể", "Mun", "Bạc Hà"] as const;
 
 export type Rules = {
   startCash: number;

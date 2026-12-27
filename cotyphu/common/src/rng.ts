@@ -1,4 +1,4 @@
-/** sfc32: trạng thái 128 bit nên không dò ngược được từ vài lần gieo xúc xắc. Trạng thái không bao giờ gửi cho client. */
+/** sfc32: trạng thái 128 bit nên không dò ngược được từ vài kết quả đã lộ. Trạng thái không bao giờ gửi cho client. */
 export type Rng = [number, number, number, number];
 
 export function next(r: Rng): number {
@@ -26,12 +26,4 @@ export function seedFrom(n: number): Rng {
   const r: Rng = [n | 0, 0x9e3779b9 | 0, 0x243f6a88, 1];
   for (let i = 0; i < 12; i++) next(r);
   return r;
-}
-export const rollDice = (r: Rng): [number, number] => [int(r, 6) + 1, int(r, 6) + 1];
-/** Hạt giống mà lần gieo kế tiếp ra đúng cặp này. Dùng cho bài hướng dẫn và kiểm thử. */
-export function seedForDice(a: number, b: number): Rng {
-  for (let n = 1; ; n++) {
-    const r = seedFrom(n), [x, y] = rollDice([...r]);
-    if (x === a && y === b) return r;
-  }
 }

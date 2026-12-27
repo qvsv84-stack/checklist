@@ -184,8 +184,8 @@
        Đổi admin → chỉ sửa 1 dòng ở đây. */
     ADMIN_USERNAMES: ['tienloi', 'mydung'],
 
-    /* Trang game Cờ Tỷ Phú, mở trong khung của app (js/cotyphu.js) */
-    CO_TY_PHU_URL: 'https://co-ty-phu-9p0y.onrender.com',
+    /* Máy chủ của Cờ Tỷ Phú và Tiến Lên, mở trong khung của app (js/game-frame.js) */
+    GAMES_URL: 'https://co-ty-phu-9p0y.onrender.com',
 
     /* Business config */
     CHECKIN_RESET_TIME: '00:00',

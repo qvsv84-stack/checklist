@@ -3,17 +3,20 @@ import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import serveStatic from "@fastify/static";
-import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import Fastify, { type FastifyReply } from "fastify";
 import { existsSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { fileURLToPath } from "node:url";
-import type { ApiErrorCode } from "@ctp/protocol";
+import { WS_PATHS, type ApiErrorCode } from "@ctp/protocol";
 import { sessions } from "./auth.ts";
-import { Lobby, type Timing } from "./lobby.ts";
+import { cotyphu } from "./cotyphu.ts";
+import { Lobby, type AnyLobby, type Timing } from "./lobby.ts";
 import type { HostApp } from "./member.ts";
 import { attachSocket } from "./socket.ts";
 import type { Store } from "./store.ts";
 import { cleanName } from "./text.ts";
+import { tienlen } from "./tienlen/kind.ts";
+import { tienlenRoutes } from "./tienlen/routes.ts";
 
 export type Config = {
   store: Store; secret: string; production: boolean; log?: boolean;
@@ -26,13 +29,16 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 const refuse = (reply: FastifyReply, status: number, error: ApiErrorCode) => reply.code(status).send({ error });
 
-export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lobby: Lobby }> {
+export async function buildApp(cfg: Config) {
   const app = Fastify({
     logger: cfg.log ? { redact: ["req.headers.cookie", "req.headers.authorization"] } : false,
     bodyLimit: 16_384,
   });
   const auth = sessions(cfg.store, cfg.secret, cfg.production);
-  const lobby = new Lobby(cfg.store, app.log, cfg.timing);
+  const lobbies = {
+    cotyphu: new Lobby(cotyphu(cfg.store), cfg.store, app.log, cfg.timing),
+    tienlen: new Lobby(tienlen(cfg.store.wallets), cfg.store, app.log, cfg.timing),
+  };
 
   await app.register(helmet, {
     contentSecurityPolicy: {
@@ -70,10 +76,12 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
   });
   app.get("/metrics", async (req, reply) => {
     if (!cfg.metricsToken || req.headers.authorization !== `Bearer ${cfg.metricsToken}`) return refuse(reply, 404, "not_found");
-    const m = { connections: lobby.conns.size, rooms: lobby.rooms.size, queue: lobby.queued, rss_bytes: process.memoryUsage().rss };
+    const all: AnyLobby[] = Object.values(lobbies);
+    const lines = (type: "gauge" | "counter", name: string, value: (l: AnyLobby) => number) => [`# TYPE ctp_${name} ${type}`, ...all.map((l) => `ctp_${name}{game="${l.kind.name}"} ${value(l)}`)];
     return reply.type("text/plain").send([
-      ...Object.entries(m).map(([k, v]) => `# TYPE ctp_${k} gauge\nctp_${k} ${v}`),
-      ...Object.entries(lobby.stats).map(([k, v]) => `# TYPE ctp_${k}_total counter\nctp_${k}_total ${v}`),
+      "# TYPE ctp_rss_bytes gauge", `ctp_rss_bytes ${process.memoryUsage().rss}`,
+      ...lines("gauge", "connections", (l) => l.conns.size), ...lines("gauge", "rooms", (l) => l.rooms.size), ...lines("gauge", "queue", (l) => l.queued),
+      ...(Object.keys(all[0]!.stats) as (keyof AnyLobby["stats"])[]).flatMap((k) => lines("counter", `${k}_total`, (l) => l.stats[k])),
     ].join("\n") + "\n");
   });
   app.get("/api/me", async (req, reply) => {
@@ -110,6 +118,8 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
     return { match: { ...m, players: m.players.map((p, i) => ({ ...p, id: String(i) })) } };
   });
 
+  tienlenRoutes(app, { wallets: cfg.store.wallets, lobby: lobbies.tienlen, userOf: (req) => auth.userOf(req.headers) });
+
   const dist = fileURLToPath(new URL("../../web/dist", import.meta.url));
   if (existsSync(dist)) {
     await app.register(serveStatic, {
@@ -118,11 +128,11 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
     });
   }
   app.setNotFoundHandler((req, reply) => {
-    if (existsSync(dist) && req.method === "GET" && !req.url.startsWith("/api/") && !/\.\w+$/.test(req.url.split("?")[0]!)) return reply.sendFile("index.html");
+    if (existsSync(dist) && req.method === "GET" && !/^\/(tienlen\/)?api\//.test(req.url) && !/\.\w+$/.test(req.url.split("?")[0]!)) return reply.sendFile(/^\/tienlen(\/|\?|$)/.test(req.url) ? "tienlen/index.html" : "index.html");
     return refuse(reply, 404, "not_found");
   });
 
-  attachSocket(app, lobby, { sameOrigin, clientIp, userOf: (req) => auth.userOf(req.headers), messagesPerSecond: cfg.messagesPerSecond ?? 10 });
+  attachSocket(app, { [WS_PATHS.cotyphu]: lobbies.cotyphu, [WS_PATHS.tienlen]: lobbies.tienlen }, { sameOrigin, clientIp, userOf: (req) => auth.userOf(req.headers), messagesPerSecond: cfg.messagesPerSecond ?? 10 });
   app.addHook("onClose", () => cfg.store.close());
-  return { app, lobby };
+  return { app, lobbies };
 }

@@ -1,6 +1,9 @@
-# Cờ Tỷ Phú
+# Cờ Tỷ Phú và Tiến Lên
 
-Game cờ tỷ phú vòng quanh Việt Nam cho 2 đến 4 người: chơi với máy, chơi online bằng mã phòng, ghép trận xếp hạng. Có tiếng Việt và tiếng Anh, chạy trên điện thoại và máy tính.
+Hai game cho 2 đến 4 người, chung một server, chạy trên điện thoại và máy tính.
+
+- **Cờ Tỷ Phú** (`/`): vòng quanh Việt Nam, chơi với máy, chơi online bằng mã phòng, ghép trận xếp hạng. Có tiếng Việt và tiếng Anh.
+- **Tiến Lên** (`/tienlen/`): Tiến Lên miền Nam online, tập với máy, xu và shop trang trí. Xem [docs/tien-len.md](docs/tien-len.md).
 
 Kiến trúc và lý do chọn: [docs/kien-truc.md](docs/kien-truc.md). Phần chưa làm: [docs/lo-trinh.md](docs/lo-trinh.md). Luật chơi nằm ngay trong game, mục **Luật chơi**.
 
@@ -23,8 +26,8 @@ Khi sửa giao diện, chạy `npm run dev:server` và `npm run dev:web` ở hai
 | Lệnh | Kiểm tra gì |
 | --- | --- |
 | `npm run typecheck` | Kiểu dữ liệu |
-| `npm test` | Luật chơi, 1.200 ván máy tự đấu, server online, bảo mật. Đặt `TEST_DATABASE_URL` để chạy thêm phần PostgreSQL |
-| `npm run e2e` | Trình duyệt thật: tutorial, ván với máy, ván online hai người có rớt mạng. Cần `npm run build` trước và có Chrome (hoặc `CHANNEL=msedge`) |
+| `npm test` | Luật chơi, ván máy tự đấu của cả hai game, server online, bảo mật. Đặt `TEST_DATABASE_URL` để chạy thêm phần PostgreSQL |
+| `npm run e2e` | Trình duyệt thật: ván với máy, ván online, shop, mở game trong app. Cần `npm run build` trước và có Chrome (hoặc `CHANNEL=msedge`) |
 
 GitHub Actions chạy tất cả các bước này khi có pull request đụng tới thư mục `cotyphu`.
 

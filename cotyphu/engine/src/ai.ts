@@ -1,5 +1,5 @@
 import { BOARD, JAIL_FEE, SIZE, groupOf, houseCost, price, redeemCost, tilesInGroup } from "./board.ts";
-import type { BotLevel } from "./rules.ts";
+import type { BotLevel } from "@ctp/common";
 import {
   actor, canTradeTile, MIN_RAISE, hasSet, liquidity, minBid, ownedBy, rentFor, stepOf, whyNot,
   type Action, type Offer, type PublicState,

@@ -1,14 +1,18 @@
 # Kiến trúc
 
 ```
-engine/   Luật chơi và AI. Hàm thuần, không phụ thuộc gì.
+common/   Thứ mọi game cùng cần: bộ sinh số, cấp độ máy, lỗi sai luật.
+engine/   Luật và AI của Cờ Tỷ Phú. Hàm thuần, chỉ dùng common.
+tienlen/  Luật và AI của Tiến Lên. Hàm thuần, chỉ dùng common.
 protocol/ Tin nhắn, giới hạn và nhịp hoạt cảnh mà server và web cùng dùng.
 server/   Fastify + WebSocket. Quyết định mọi kết quả online, lưu PostgreSQL.
-web/      React. Ván với máy chạy engine ngay trong trình duyệt.
+web/      React, mỗi game một trang. Ván Cờ Tỷ Phú với máy chạy engine ngay trong trình duyệt.
 e2e/      Kiểm thử bằng trình duyệt thật.
 ```
 
-**Một bộ luật duy nhất.** `apply(state, người, nước đi)` trả về trạng thái mới và danh sách sự kiện, hoặc báo lỗi nếu sai luật. Server, ván với máy, xem lại ván và việc bật/tắt nút trên giao diện đều dùng chung hàm này.
+**Một sảnh, nhiều game.** `server/src/lobby.ts` chỉ biết phòng, ghế, kết nối và đồng hồ. Mỗi game là một `GameKind` (`server/src/kind.ts`). Thêm game: viết luật, một `GameKind`, một trang web, và một dòng trong `js/game-frame.js` của app.
+
+**Một bộ luật duy nhất cho mỗi game.** `apply(state, người, nước đi)` trả về trạng thái mới và danh sách sự kiện, hoặc báo lỗi nếu sai luật. Server, ván với máy, xem lại ván và việc bật/tắt nút trên giao diện đều dùng chung hàm này.
 
 **Server quyết định.** Client chỉ gửi ý định ("gieo", "mua"). Xúc xắc và bài do server rút từ bộ sinh số 128 bit; trạng thái bộ sinh và thứ tự bài không bao giờ gửi ra ngoài.
 
@@ -18,11 +22,11 @@ e2e/      Kiểm thử bằng trình duyệt thật.
 
 **Lưu trữ.** Phòng đang chơi được chụp vào bảng `rooms` tối đa 0,3 giây sau mỗi nước đi. Ván xong chỉ lưu hạt giống, luật và danh sách nước đi; xem lại là chạy lại engine. Vì vậy khi đổi luật, phải tăng `ENGINE_VERSION` trong `server/src/store.ts` và giữ bản cũ để xem lại ván cũ.
 
-**Xếp hạng.** Elo từng cặp, K = 32 chia cho số đối thủ, khởi điểm 1000. Khoảng điểm ghép trận nới dần 25 điểm mỗi giây chờ.
+**Xếp hạng Cờ Tỷ Phú.** Elo từng cặp, K = 32 chia cho số đối thủ, khởi điểm 1000. Khoảng điểm ghép trận nới dần 25 điểm mỗi giây chờ.
 
 ## Chạy trong app Đảo Mèo
 
-App mở game trong một khung (`js/cotyphu.js` ở thư mục gốc) và gửi phiên Supabase của người chơi sang. Server (`server/src/member.ts`) kiểm tra chữ ký của phiên bằng khóa công khai của Supabase, đọc tên và ảnh từ app, rồi cấp phiên riêng của game. Tài khoản game gắn với mã tài khoản app, nên đổi tên hay đổi ảnh không làm mất điểm. Phiên game giữ trong bộ nhớ và gửi thẳng, vì trình duyệt chặn cookie của khung khác nguồn.
+App mở game trong một khung (`js/game-frame.js` ở thư mục gốc) và gửi phiên Supabase của người chơi sang. Server (`server/src/member.ts`) kiểm tra chữ ký của phiên bằng khóa công khai của Supabase, đọc tên và ảnh từ app, rồi cấp phiên riêng của game. Tài khoản game gắn với mã tài khoản app, nên đổi tên hay đổi ảnh không làm mất điểm. Phiên game giữ trong bộ nhớ và gửi thẳng, vì trình duyệt chặn cookie của khung khác nguồn.
 
 Game chỉ đọc hồ sơ của app, không ghi gì vào Supabase. Đưa game lên trước rồi mới gộp phần app, vì bản game cũ từ chối chạy trong khung.
 
@@ -30,7 +34,7 @@ Game chỉ đọc hồ sơ của app, không ghi gì vào Supabase. Đưa game l
 
 | Rủi ro | Cách xử lý |
 | --- | --- |
-| Gian lận | Server kiểm tra mọi nước đi, client không giữ thông tin ẩn |
+| Gian lận | Server kiểm tra mọi nước đi, client không giữ thông tin ẩn (Tiến Lên: chỉ nhận bài của chính mình) |
 | Chiếm phiên | JWT trong cookie `HttpOnly`, `SameSite=Lax`, `Secure` ở production. Trong app: phiên 1 ngày, chỉ nằm trong bộ nhớ |
 | Mạo danh thành viên app | Kiểm tra chữ ký, nơi cấp, đối tượng và hạn của phiên Supabase; nhận dạng bằng mã tài khoản, không bằng tên |
 | Bị nhúng vào trang lạ | `frame-ancestors` chỉ cho các trang trong `APP_ORIGINS` |
