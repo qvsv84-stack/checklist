@@ -15,7 +15,7 @@ function bits({ colors, shape, count }: BurstSpec, w: number, h: number): Bit[] 
   }).flat();
   return Array.from({ length: count }, (): Bit => ({
     x: Math.random() * w, y: between(-0.5, -0.02) * h, vx: between(-40, 40), vy: between(180, 420), turn: Math.random() * 7, spin: between(-6, 6),
-    size: between(6, shape === "coin" ? 13 : 10), color: any(colors), life: MS, born: 0,
+    size: shape === "paw" || shape === "heart" ? between(9, 17) : between(6, shape === "coin" ? 13 : 10), color: any(colors), life: MS, born: 0,
   }));
 }
 /** Hiệu ứng ăn mừng phủ kín khung chứa, tự dừng. Đổi `key` để chạy lại. */
@@ -45,6 +45,8 @@ export function Burst({ kind }: { kind: Look["win"] }) {
         if (spec.shape === "strip") g.rect(-b.size / 2, -b.size / 4, b.size, (b.size / 2) * Math.cos(b.turn * 2));
         else if (spec.shape === "petal") { g.moveTo(0, -b.size); g.bezierCurveTo(b.size, -b.size, b.size * 0.8, b.size * 0.6, 0, b.size); g.bezierCurveTo(-b.size * 0.8, b.size * 0.6, -b.size, -b.size, 0, -b.size); }
         else if (spec.shape === "coin") { g.ellipse(0, 0, Math.abs(Math.cos(b.turn)) * b.size + 1, b.size, 0, 0, 7); g.strokeStyle = "#a86b09"; g.stroke(); }
+        else if (spec.shape === "heart") { const s = b.size; g.moveTo(0, s * 0.8); g.bezierCurveTo(-s * 1.5, -s * 0.2, -s * 0.7, -s * 1.3, 0, -s * 0.45); g.bezierCurveTo(s * 0.7, -s * 1.3, s * 1.5, -s * 0.2, 0, s * 0.8); }
+        else if (spec.shape === "paw") for (const [x, y, r] of [[0, 0.35, 0.55], [-0.75, -0.15, 0.24], [-0.27, -0.6, 0.24], [0.27, -0.6, 0.24], [0.75, -0.15, 0.24]] as const) { g.moveTo((x + r) * b.size, y * b.size); g.arc(x * b.size, y * b.size, r * b.size, 0, 7); }
         else g.arc(0, 0, b.size, 0, 7);
         g.fill(); g.restore();
       }

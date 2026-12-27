@@ -9,15 +9,15 @@ export const MIN_STAKES = 5;
 
 /** Giá tính bằng xu; 0 là có sẵn. Món đầu mỗi loại là mặc định. */
 export const SHOP = {
-  back: { wave: ["Sóng xanh", 0], lacquer: ["Sơn mài đỏ", 1500], koi: ["Cá chép", 3000], night: ["Đêm sao", 4000], tabby: ["Mèo mướp", 6000] },
-  felt: { moss: ["Rêu xanh", 0], ruby: ["Nhung đỏ", 1500], indigo: ["Chàm", 2500], wood: ["Gỗ lim", 4000], festival: ["Đêm hội", 8000] },
-  frame: { plain: ["Trơn", 0], bamboo: ["Tre xanh", 2000], lotus: ["Hoa sen", 4000], gold: ["Rồng vàng", 8000], flame: ["Lửa thiêng", 12000] },
-  win: { confetti: ["Giấy màu", 0], petals: ["Hoa đào", 2500], coins: ["Mưa xu", 5000], fireworks: ["Pháo hoa", 10000] },
+  back: { beans: ["Đệm thịt hồng", 0], wave: ["Sóng xanh", 0], lacquer: ["Sơn mài đỏ", 1500], koi: ["Cá chép", 3000], night: ["Đêm sao", 4000], calico: ["Mèo tam thể", 3500], tabby: ["Mèo mướp", 6000] },
+  felt: { berry: ["Dâu sữa", 0], moss: ["Rêu xanh", 0], ruby: ["Nhung đỏ", 1500], indigo: ["Chàm", 2500], picnic: ["Khăn caro", 2000], candy: ["Kẹo bông", 3500], wood: ["Gỗ lim", 4000], festival: ["Đêm hội", 8000] },
+  frame: { ears: ["Tai mèo", 0], plain: ["Trơn", 0], bamboo: ["Tre xanh", 2000], bow: ["Nơ hồng", 2500], lotus: ["Hoa sen", 4000], gold: ["Rồng vàng", 8000], flame: ["Lửa thiêng", 12000] },
+  win: { paws: ["Dấu chân mèo", 0], confetti: ["Giấy màu", 0], petals: ["Hoa đào", 2500], hearts: ["Tim bay", 3000], coins: ["Mưa xu", 5000], fireworks: ["Pháo hoa", 10000] },
 } as const satisfies Record<string, Record<string, readonly [name: string, price: number]>>;
 export type Slot = keyof typeof SHOP;
 export type Look = { [K in Slot]: keyof (typeof SHOP)[K] };
 export const SLOTS = Object.keys(SHOP) as Slot[];
-export const DEFAULT_LOOK: Look = { back: "wave", felt: "moss", frame: "plain", win: "confetti" };
+export const DEFAULT_LOOK: Look = { back: "beans", felt: "berry", frame: "ears", win: "paws" };
 /** Tên món trong kho đồ: loại và mã, ví dụ "back.koi". */
 export type ItemId = { [K in Slot]: `${K}.${keyof (typeof SHOP)[K] & string}` }[Slot];
 export function itemOf(id: unknown): { id: ItemId; slot: Slot; key: string; name: string; price: number } | null {

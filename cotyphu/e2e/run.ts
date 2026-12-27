@@ -269,7 +269,7 @@ const tests: Record<string, () => Promise<void>> = {
     await btn(p, "Mua, còn 3.000").click();
     await p.locator(".goods li.worn", { hasText: "Cá chép" }).waitFor();
     await p.waitForTimeout(3300); await shot(p, "51-tienlen-shop"); await noOverflow(p, "shop");
-    for (const [tab, n] of [["Mặt bàn", 5], ["Khung", 5], ["Ăn mừng", 4]] as const) { await btn(p, tab).click(); assert.equal(await p.locator(".goods li").count(), n); await shot(p, `51-shop-${n}-${tab.length}`); }
+    for (const [tab, n] of [["Mặt bàn", 8], ["Khung", 7], ["Ăn mừng", 6]] as const) { await btn(p, tab).click(); assert.equal(await p.locator(".goods li").count(), n); await shot(p, `51-shop-${n}-${tab.length}`); }
     await btn(p, "Đại gia").click(); await p.getByText("Chưa ai đánh ván tính xu nào").waitFor();
     await btn(p, "Luật").click(); await p.getByRole("heading", { name: "Luật chơi" }).waitFor(); await noOverflow(p, "luật"); await shot(p, "52-tienlen-rules");
     await p.reload();

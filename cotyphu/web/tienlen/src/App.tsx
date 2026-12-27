@@ -5,6 +5,7 @@ import { embedded, enterFromHost, tellHost } from "../../src/host.ts";
 import { api } from "../../src/link.ts";
 import { setSound } from "../../src/sound.ts";
 import { load, store } from "../../src/storage.ts";
+import { Cat } from "./Cat.tsx";
 import { Hall } from "./Hall.tsx";
 import { MeContext, type Me, type Page } from "./me.ts";
 import { net, useNet } from "./net.ts";
@@ -77,8 +78,8 @@ export function App() {
 
   let view: ReactNode;
   if (!me) view = (
-    <main className="hall"><div className="hero"><h1>Tiến Lên</h1><p>Miền Nam, 2 đến 4 người</p></div>
-      {entry === "asking" ? <p className="gate" role="status">Đang vào bàn…</p>
+    <main className="hall"><div className="hero"><span className="host"><Cat coat="calico" mood={entry === "failed" ? "cry" : entry === "guest" ? "happy" : "calm"} /></span><h1>Tiến Lên</h1><p>Miền Nam, 2 đến 4 người</p></div>
+      {entry === "asking" ? <p className="gate" role="status">Mèo đang trải bàn…</p>
         : entry === "failed" ? <div className="gate"><p>Chưa kết nối được với server.</p><Btn kind="gold" onClick={enter}>Thử lại</Btn></div>
           : embedded ? <div className="gate"><p>Đăng nhập Đảo Mèo để chơi bằng tên và ảnh của bạn.</p><Btn kind="gold" onClick={() => tellHost("login")}>Đăng nhập</Btn></div>
             : <NameForm say={say} onDone={(u) => void signIn(u).catch(() => setEntry("failed"))} />}
