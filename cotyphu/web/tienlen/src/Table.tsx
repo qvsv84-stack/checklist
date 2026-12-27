@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { inviteUrl } from "../../src/host.ts";
 import { Burst } from "./Burst.tsx";
 import { Back, Face } from "./Card.tsx";
+import type { Mood } from "./Cat.tsx";
 import { ChatSheet } from "./ChatSheet.tsx";
 import { Hand } from "./Hand.tsx";
 import { FELTS } from "./looks.tsx";
@@ -23,7 +24,7 @@ type Spot = "me" | "right" | "top" | "left";
 const SPOTS: Record<number, Spot[]> = { 0: [], 1: ["top"], 2: ["right", "left"], 3: ["right", "top", "left"] };
 type Pile = { key: number; from: Spot; cards: Card[] };
 /** Những gì đang diễn trên bàn, ngoài trạng thái ván. */
-type Stage = { piles: Pile[]; sweep: boolean; stamp: { key: number; points: number } | null; burst: { key: number; kind: Look["win"] } | null; dealing: boolean; showResult: boolean };
+type Stage = { piles: Pile[]; sweep: boolean; stamp: { key: number; points: number; by: number; hit: number } | null; burst: { key: number; kind: Look["win"] } | null; dealing: boolean; showResult: boolean };
 const CLEAN: Stage = { piles: [], sweep: false, stamp: null, burst: null, dealing: false, showResult: false };
 let serial = 0;
 
@@ -42,7 +43,7 @@ function useStage(spotOf: (p: number) => Spot, seatOf: (p: number) => Seat | und
         case "play": {
           const key = ++serial;
           play(e.chop ? "chop" : "card");
-          patch((s) => ({ piles: [...(s.sweep ? [] : s.piles), { key, from: spotOf(e.p), cards: e.cards }].slice(-3), sweep: false, stamp: e.chop ? { key, points: e.chop } : s.stamp }));
+          patch((s) => ({ piles: [...(s.sweep ? [] : s.piles), { key, from: spotOf(e.p), cards: e.cards }].slice(-3), sweep: false, stamp: e.chop ? { key, points: e.chop, by: e.p, hit: state.chop?.to ?? -1 } : s.stamp }));
           if (e.chop) later(showMs(e), () => patch((s) => (s.stamp?.key === key ? { stamp: null } : {})));
           break;
         }
@@ -68,6 +69,17 @@ function useStage(spotOf: (p: number) => Spot, seatOf: (p: number) => Seat | und
   return stage;
 }
 
+/** Đúng khi lượt này chỉ còn vài giây. */
+const HURRY_MS = 5000;
+function useHurry(deadline: number, running: boolean): boolean {
+  const [late, setLate] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const h = setTimeout(() => setLate(deadline), Math.max(0, deadline - Date.now() - HURRY_MS));
+    return () => clearTimeout(h);
+  }, [deadline, running]);
+  return running && late === deadline;
+}
 /** Vòng đếm giờ quanh ảnh của người đang đi. */
 function Ring({ deadline, seconds }: { deadline: number; seconds: number }) {
   const left = Math.max(0, deadline - Date.now());
@@ -128,12 +140,28 @@ export function Table({ room }: { room: Room }) {
     if (place >= 0) return { text: placeName(place, view.players.length), tone: place === 0 ? "good" : "" };
     return p.passed ? { text: "Bỏ lượt", tone: "" } : null;
   };
-  const turnId = view && !over ? view.players[view.turn]!.id : null;
+  const turnId = view && !over ? view.players[view.turn]!.id : null, hurry = useHurry(deadline, !!turnId && !stage.dealing);
+  useEffect(() => { if (hurry && myTurn) play("hurry"); }, [hurry, myTurn]);
+  const moodOf = (s: Seat): Mood => {
+    const i = view?.players.findIndex((p) => p.id === s.id) ?? -1, p = view?.players[i];
+    if (!s.online && !s.bot) return "sleep";
+    if (!view || !p || stage.dealing) return "calm";
+    if (stage.stamp?.by === i) return "smug";
+    if (stage.stamp?.hit === i) return "angry";
+    if (view.instant) return view.instant.p === i ? "love" : "scared";
+    const place = view.ranking?.indexOf(i) ?? view.finished.indexOf(i);
+    if (place === 0) return "love";
+    if (p.out && p.out !== "done" || place === view.players.length - 1) return "cry";
+    if (place > 0) return "happy";
+    if (turnId === s.id && hurry && !s.bot) return "scared"; // giờ của máy vốn chỉ vài giây
+    if (p.passed) return "sleep";
+    return p.count <= 3 ? "smug" : turnId === s.id ? "happy" : "calm";
+  };
   const pod = (s: Seat, spot: Spot) => {
     const p = view?.players.find((x) => x.id === s.id), st = state(s);
     return (
       <div key={s.id} className={`seat ${spot} ${turnId === s.id ? "turn" : ""} ${s.online ? "" : "away"}`}>
-        <Avatar name={s.name} src={s.avatar} frame={s.look.frame}>{turnId === s.id && !stage.dealing && <Ring deadline={deadline} seconds={room.rules.turnSeconds} />}</Avatar>
+        <Avatar name={s.name} src={s.avatar} frame={s.look.frame} mood={moodOf(s)}>{turnId === s.id && !stage.dealing && <Ring deadline={deadline} seconds={room.rules.turnSeconds} />}</Avatar>
         <div className="plate"><b>{s.name}</b>{s.bot ? <small>Máy · {LEVELS[s.bot]}</small> : !s.online ? <small>Mất kết nối</small> : s.auto ? <small>Máy đánh thay</small> : <Coins n={s.coins} />}</div>
         {st && <span className={`state ${st.tone}`}>{st.text}</span>}
         {spot !== "me" && p && !over && !p.out && <span className={`count ${p.count <= 3 ? "few" : ""}`} aria-label={`còn ${p.count} lá`}><Back look={s.look.back} /><b>{p.count}</b></span>}
@@ -191,7 +219,7 @@ export function Table({ room }: { room: Room }) {
         {hand.length > 0 && !stage.dealing && <Hand key={view!.players.map((p) => p.id).join() + room.status} cards={hand} picked={chosen} onPick={setPicked} dim={myTurn && !tips.length} />}
       </footer>
 
-      {stage.stamp && <div className="stamp" key={stage.stamp.key} aria-live="assertive"><i /><b>Chặt!</b><span>{stage.stamp.points} cược</span></div>}
+      {stage.stamp && <div className="stamp" key={stage.stamp.key} aria-live="assertive"><i /><svg className="claws" viewBox="0 0 100 100" aria-hidden="true"><path d="M30 4C20 34 18 66 26 96M52 0c-9 32-10 68-2 100M74 4c-8 30-8 62 0 92" pathLength="1" /></svg><b>Chặt!</b><span>{stage.stamp.points} cược</span></div>}
       {stage.burst && <Burst key={stage.burst.key} kind={stage.burst.kind} />}
       {view?.ranking && stage.showResult && <Result view={view} room={room} points={pointsOf(view)} result={result} onLeave={leave} />}
       {chat && <ChatSheet onClose={() => setChat(false)} />}

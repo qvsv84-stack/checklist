@@ -4,8 +4,10 @@ import { LIMITS } from "@ctp/protocol";
 import { MIN_STAKES, type Listed } from "@ctp/protocol/tienlen";
 import { useEffect, useState } from "react";
 import { Face } from "./Card.tsx";
+import { Cat, coatOf, type Mood } from "./Cat.tsx";
 import { useMe } from "./me.ts";
 import { net, useNet } from "./net.ts";
+import { play } from "./sound.ts";
 import { LEVELS, xu } from "./text.ts";
 import { Avatar, Btn } from "./ui.tsx";
 
@@ -16,8 +18,15 @@ function practice(level: BotLevel) {
   net.send({ t: "start" });
 }
 
+/** Mèo chủ nhà: vuốt thì kêu và đổi nét mặt. */
+const PETTED: Mood[] = ["happy", "love", "smug", "sleep", "scared"];
+function Host({ name }: { name: string }) {
+  const [pets, setPets] = useState(0);
+  return <button type="button" className="host" aria-label="Vuốt mèo" onClick={() => { play("meow"); setPets(pets + 1); }}><span key={pets}><Cat coat={coatOf(name)} mood={pets ? PETTED[(pets - 1) % PETTED.length] : "calm"} /></span></button>;
+}
+
 export function Hall() {
-  const { profile } = useMe(), { link } = useNet(), off = link !== "on";
+  const { user, profile } = useMe(), { link } = useNet(), off = link !== "on";
   const [rooms, setRooms] = useState<Listed[]>([]);
   const [code, setCode] = useState("");
   const [bots, setBots] = useState(false);
@@ -35,6 +44,7 @@ export function Hall() {
   };
   return (<>
     <section className="hero">
+      <Host name={user.name} />
       <div className="fan" aria-hidden="true">{SHOWN.map((c, i) => <span key={c} style={{ "--i": i - 2 } as React.CSSProperties}><Face c={c} /></span>)}</div>
       <h1>Tiến Lên</h1>
       <Btn kind="gold" className="huge" disabled={off} onClick={now}>Chơi ngay</Btn>
@@ -55,7 +65,7 @@ export function Hall() {
           <span className="info"><b>{r.seats.map((s) => s.name).join(", ")}</b><small>Cược {xu(r.rules.stake)} xu · {r.status === "playing" ? "đang đánh, vào chờ ván sau" : `${r.seats.length}/${MAX_PLAYERS} người`}</small></span>
           <Btn kind={canPay(r) ? "gold" : "glass"} disabled={off || !canPay(r)} aria-label={`Vào bàn ${r.code}`} onClick={() => net.send({ t: "join", code: r.code })}>{canPay(r) ? "Vào" : "Thiếu xu"}</Btn>
         </li>))}</ul>
-        : <p className="empty">Chưa có bàn nào. Bấm “Chơi ngay” để mở bàn, bạn bè sẽ thấy bàn của bạn ở đây.</p>}
+        : <div className="empty"><span className="nap"><Cat coat="mist" mood="sleep" /></span><p>Chưa có bàn nào, mèo ngủ mất rồi. Bấm “Chơi ngay” để mở bàn, bạn bè sẽ thấy bàn của bạn ở đây.</p></div>}
     </section>
   </>);
 }

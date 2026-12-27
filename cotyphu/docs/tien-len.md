@@ -42,3 +42,12 @@ Tiến Lên miền Nam, đánh đến khi còn một người.
 Xu chỉ mua đồ trang trí, không đổi ra điểm chấm công hay quà thật. Người mới có 5.000 xu, mỗi ngày nhận 1.000 xu. Không ai bị trừ quá số xu đang có; người thắng chia nhau phần thu được. Bàn có máy là bàn tập, không tính xu.
 
 Danh sách vật phẩm và giá: `protocol/src/tienlen.ts`. Thêm vật phẩm thì thêm một dòng ở đó và phần vẽ trong `web/tienlen/src/looks.tsx`; thiếu phần vẽ thì `npm run typecheck` báo lỗi.
+
+## Giao diện
+
+Chủ đề mèo, tông kẹo dâu, chữ màu mận.
+
+- **Mèo biểu cảm** (`web/tienlen/src/Cat.tsx`): 6 màu lông, 8 nét mặt. Người chưa có ảnh là một chú mèo; người có ảnh thì nét mặt hiện thành miếng dán ở góc ảnh. Nét mặt suy từ trạng thái ván trong `moodOf` (`Table.tsx`), server không biết gì về nó.
+- **Chữ trên bàn luôn nằm trong miếng dán trắng**, vì shop có cả mặt bàn sáng lẫn tối.
+- **Bộ mặc định** là món đầu mỗi loại trong `SHOP`. Cơ sở dữ liệu chỉ lưu món người chơi tự chọn, nên đổi bộ mặc định không đụng tới đồ đã mua hay đã chọn.
+- **Không để hoạt cảnh lặp vô hạn** cho mèo: chớp mắt chỉ vài lần, vì lý do ghi ở `.pulse` trong `style.css`.

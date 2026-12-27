@@ -10,7 +10,7 @@ web/      React, mỗi game một trang. Ván Cờ Tỷ Phú với máy chạy e
 e2e/      Kiểm thử bằng trình duyệt thật.
 ```
 
-**Một sảnh, nhiều game.** `server/src/lobby.ts` chỉ biết phòng, ghế, kết nối và đồng hồ. Mỗi game là một `GameKind` (`server/src/kind.ts`). Thêm game: viết luật, một `GameKind`, một trang web, và một dòng trong `js/game-frame.js` của app.
+**Một sảnh, nhiều game.** `server/src/lobby.ts` chỉ biết phòng, ghế, kết nối và đồng hồ. Mỗi game là một `GameKind` (`server/src/kind.ts`). Thêm game thì không phải sửa sảnh, xem các bước ở [Thêm một game](#thêm-một-game).
 
 **Một bộ luật duy nhất cho mỗi game.** `apply(state, người, nước đi)` trả về trạng thái mới và danh sách sự kiện, hoặc báo lỗi nếu sai luật. Server, ván với máy, xem lại ván và việc bật/tắt nút trên giao diện đều dùng chung hàm này.
 
@@ -23,6 +23,16 @@ e2e/      Kiểm thử bằng trình duyệt thật.
 **Lưu trữ.** Phòng đang chơi được chụp vào bảng `rooms` tối đa 0,3 giây sau mỗi nước đi. Ván xong chỉ lưu hạt giống, luật và danh sách nước đi; xem lại là chạy lại engine. Vì vậy khi đổi luật, phải tăng `ENGINE_VERSION` trong `server/src/store.ts` và giữ bản cũ để xem lại ván cũ.
 
 **Xếp hạng Cờ Tỷ Phú.** Elo từng cặp, K = 32 chia cho số đối thủ, khởi điểm 1000. Khoảng điểm ghép trận nới dần 25 điểm mỗi giây chờ.
+
+## Thêm một game
+
+1. **Luật:** một gói riêng như `tienlen/`. Khai báo gói trong `workspaces` và lệnh `test` của `package.json`, và trong các dòng `COPY` của `Dockerfile`.
+2. **Giao thức:** thêm địa chỉ WebSocket vào `WS_PATHS` (`protocol/src/index.ts`).
+3. **Server:** viết một `GameKind`, rồi sửa ba chỗ trong `server/src/app.ts`: tạo `Lobby`, gắn sảnh vào `attachSocket`, và trả đúng `index.html` cho địa chỉ của game.
+4. **Web:** một trang riêng như `web/tienlen/`. Thêm trang vào `input` và địa chỉ của game vào `proxy` trong `web/vite.config.ts`.
+5. **App Đảo Mèo** (thư mục gốc): thêm nút vào `index.html` và một dòng vào `GAMES` trong `js/game-frame.js`. Phải có đủ cả hai: thiếu nút thì `game-frame.js` dừng giữa chừng, link mời của mọi game đều hỏng.
+
+Đưa server lên trước rồi mới gộp phần app, để nút không mở ra trang chưa có.
 
 ## Chạy trong app Đảo Mèo
 
