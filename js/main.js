@@ -271,25 +271,34 @@
   /* ═══════════════════════════════════════════════════════
      7. RESET SCHEDULER + LOCAL STATE
      ═══════════════════════════════════════════════════════ */
-  function scheduleNextReset() {
-    if (resetTimer) { clearTimeout(resetTimer); resetTimer = null; }
-    const now = new Date();
+  /* Mốc làm mới kế tiếp (ms) theo giờ Việt Nam, không phụ thuộc múi giờ của máy */
+  function nextResetAt(now) {
+    const VN = 7 * 3600000, DAY = 86400000;
     const [hh, mm] = String(resetTime || '00:00').split(':').map(Number);
-    const next = new Date(now);
-    next.setHours(Number.isFinite(hh) ? hh : 0, Number.isFinite(mm) ? mm : 0, 3, 0);
-    if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
-    const rawDelay = next.getTime() - now.getTime();
-    const delay = Math.max(1000, Math.min(rawDelay, 3600000));
-    resetTimer = setTimeout(async function tick() {
-      const now2 = new Date();
-      const [hh2, mm2] = String(resetTime || '00:00').split(':').map(Number);
-      const target = new Date(now2);
-      target.setHours(Number.isFinite(hh2) ? hh2 : 0, Number.isFinite(mm2) ? mm2 : 0, 0, 0);
-      if (now2.getTime() < target.getTime()) { scheduleNextReset(); return; }
+    const at = Math.floor((now + VN) / DAY) * DAY - VN + ((hh || 0) * 60 + (mm || 0)) * 60000 + 3000;
+    return at > now ? at : at + DAY;
+  }
+
+  /* Tab ngủ rồi thức dậy muộn hơn mức này thì không được xoá trên server nữa,
+     vì lúc đó đã có thể có người chấm công cho ngày mới */
+  const RESET_GRACE_MS = 90000;
+
+  function scheduleNextReset() {
+    clearTimeout(resetTimer);
+    const target = nextResetAt(Date.now());
+    /* Chờ từng chặng tối đa 1 tiếng, chỉ làm mới khi thật sự tới mốc */
+    const wait = () => {
+      resetTimer = setTimeout(tick, Math.max(1000, Math.min(target - Date.now(), 3600000)));
+    };
+    async function tick() {
+      const late = Date.now() - target;
+      if (late < 0) { wait(); return; }
+      const onTime = late <= RESET_GRACE_MS;
+      scheduleNextReset();
       try {
-        const didReset = resetLocalStateForNewDay('force');
+        const didReset = resetLocalStateForNewDay(onTime ? 'force' : 'late');
         let serverOK = false;
-        const token = AdminSession.get();
+        const token = onTime && AdminSession.get();
         if (token) {
           try {
             const r = await window.__srankApi('resetNow', { token }, TIMEOUT.FAST);
@@ -300,11 +309,10 @@
         try { await loadData(false, true); } catch (_) {}
       } catch (e) {
         console.warn('[CL] reset error:', e);
-        setStatus('Reset lỗi — sẽ thử lại');
-      } finally {
-        scheduleNextReset();
+        setStatus('Không làm mới được checklist');
       }
-    }, delay);
+    }
+    wait();
   }
 
   function resetLocalStateForNewDay(reason) {
@@ -481,7 +489,7 @@
 
     // Writable settings
     get resetTime()         { return resetTime; },
-    set resetTime(v)        { resetTime = v; },
+    set resetTime(v)        { resetTime = v; scheduleNextReset(); },
     get checklistLockTime() { return checklistLockTime; },
     set checklistLockTime(v){ checklistLockTime = v; },
     get settingsCache()     { return settingsCache; },
@@ -814,7 +822,7 @@
       try {
         await _loadDataPromise;
         const s = await getSettingsCached(false);
-        if (isValid24hTime(s.resetTime)) resetTime = s.resetTime;
+        if (isValid24hTime(s.resetTime)) S.resetTime = s.resetTime;
         if (isValid24hTime(s.checklistLockTime)) {
           checklistLockTime = s.checklistLockTime;
           saveChecklistLockTime(checklistLockTime);
