@@ -1,15 +1,16 @@
-import type { Action, PublicState } from "@ctp/engine";
-import type { ClientMsg, Mode, RoomView, ServerMsg } from "../../server/src/protocol.ts";
+import type { Action, Mode, PublicState } from "@ctp/engine";
+import { CLOSE_REPLACED, addChat, type ClientMsg, type RoomView, type ServerMsg } from "@ctp/protocol";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Session, Update } from "./session.ts";
 
-export type { Mode, RoomView } from "../../server/src/protocol.ts";
-export type User = { id: string; name: string; mmr: number; games: number; wins: number };
 export type NetState = {
-  link: "off" | "connecting" | "on" | "lost" | "replaced"; room: RoomView | null; started: boolean;
+  link: "off" | "connecting" | "on" | "lost" | "replaced";
+  /** Mã của chính mình. */
+  id: string; room: RoomView | null; started: boolean;
   queue: { mode: Mode; size: number; since: number } | null; deadline: number; pending: boolean;
   result: { matchId: string; deltas: Record<string, number> } | null;
 };
-const EMPTY: NetState = { link: "off", room: null, started: false, queue: null, deadline: 0, pending: false, result: null };
+const EMPTY: NetState = { link: "off", id: "", room: null, started: false, queue: null, deadline: 0, pending: false, result: null };
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -17,10 +18,18 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   return (await r.json()) as T;
 }
 
+/** Tải dữ liệu khi mở trang; `path` null thì không tải. */
+export function useFetch<T>(path: string | null) {
+  const [data, setData] = useState<T | null>(null);
+  const [failed, setFailed] = useState(false);
+  const run = useCallback(() => { setFailed(false); if (path) api<T>(path).then(setData, () => setFailed(true)); }, [path]);
+  useEffect(run, [run]);
+  return { data, failed, run };
+}
+
 class Net {
   state = EMPTY;
   onError: (code: string) => void = () => {};
-  id = "";
   private ws: WebSocket | null = null;
   private listeners = new Set<() => void>();
   private updates = new Set<(u: Update) => void>();
@@ -51,7 +60,7 @@ class Net {
     ws.onmessage = (e) => { if (this.ws !== ws) return; this.heard = Date.now(); this.receive(JSON.parse(String(e.data)) as ServerMsg); };
     ws.onclose = (e) => {
       if (this.ws !== ws) return;
-      if (e.code === 4001) { this.close(); this.patch({ ...EMPTY, link: "replaced" }); this.onError("replaced"); return; }
+      if (e.code === CLOSE_REPLACED) { this.close(); this.patch({ ...EMPTY, link: "replaced" }); this.onError("replaced"); return; }
       this.drop(ws);
     };
   }
@@ -85,7 +94,7 @@ class Net {
   }
   private receive(m: ServerMsg) {
     switch (m.t) {
-      case "hello": this.id = m.id; this.tries = 0; this.patch({ link: "on" }); break;
+      case "hello": this.tries = 0; this.patch({ link: "on", id: m.id }); break;
       case "room":
         if (m.why === "kicked") this.onError("kicked");
         if (!m.room || m.room.status === "waiting") { this.game = null; this.patch({ room: m.room, started: false, result: null, pending: false }); }
@@ -96,7 +105,7 @@ class Net {
         this.patch({ started: true, pending: false, deadline: Date.now() + m.left });
         for (const u of this.updates) u(m);
         break;
-      case "chat": if (this.state.room) this.patch({ room: { ...this.state.room, chat: [...this.state.room.chat.slice(-49), m.line] } }); break;
+      case "chat": if (this.state.room) this.patch({ room: { ...this.state.room, chat: addChat(this.state.room.chat, m.line) } }); break;
       case "queue": this.patch({ queue: m.mode && { mode: m.mode, size: m.size, since: this.state.queue?.since ?? Date.now() } }); break;
       case "result": this.patch({ result: { matchId: m.matchId, deltas: m.deltas } }); break;
       case "error": this.patch({ pending: false }); this.onError(m.code); break;
@@ -105,9 +114,9 @@ class Net {
   }
   /** Ghế của mình được tính lúc tạo; thứ tự ghế không đổi trong ván. */
   session(): Session {
-    const me = this.state.room!.seats.findIndex((s) => s.id === this.id);
+    const me = this.state.room!.seats.findIndex((s) => s.id === this.state.id);
     return {
-      kind: "online", me,
+      me,
       current: () => this.game!,
       subscribe: (cb) => { this.updates.add(cb); return () => { this.updates.delete(cb); }; },
       send: (a: Action) => { if (!this.state.pending && this.send({ t: "act", v: this.v, a })) this.patch({ pending: true }); },
@@ -115,3 +124,4 @@ class Net {
   }
 }
 export const net = new Net();
+export const useNet = (): NetState => useSyncExternalStore(net.subscribe, net.snapshot);

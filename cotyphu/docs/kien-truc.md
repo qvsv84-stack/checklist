@@ -2,6 +2,7 @@
 
 ```
 engine/   Luật chơi và AI. Hàm thuần, không phụ thuộc gì.
+protocol/ Tin nhắn, giới hạn và nhịp hoạt cảnh mà server và web cùng dùng.
 server/   Fastify + WebSocket. Quyết định mọi kết quả online, lưu PostgreSQL.
 web/      React. Ván với máy chạy engine ngay trong trình duyệt.
 e2e/      Kiểm thử bằng trình duyệt thật.
@@ -15,7 +16,7 @@ e2e/      Kiểm thử bằng trình duyệt thật.
 
 **Vắng mặt.** Hết giờ thì server chọn nước an toàn. Hai lần liền thì máy đi thay cho đến khi người chơi quay lại. Thoát ván là đầu hàng.
 
-**Lưu trữ.** Phòng đang chơi được chụp vào bảng `rooms` tối đa 0,3 giây sau mỗi nước đi. Ván xong chỉ lưu hạt giống, luật và danh sách nước đi; xem lại là chạy lại engine. Vì vậy khi đổi luật, phải tăng số `engine` trong `MatchRecord` và giữ bản cũ để xem lại ván cũ.
+**Lưu trữ.** Phòng đang chơi được chụp vào bảng `rooms` tối đa 0,3 giây sau mỗi nước đi. Ván xong chỉ lưu hạt giống, luật và danh sách nước đi; xem lại là chạy lại engine. Vì vậy khi đổi luật, phải tăng `ENGINE_VERSION` trong `server/src/store.ts` và giữ bản cũ để xem lại ván cũ.
 
 **Xếp hạng.** Elo từng cặp, K = 32 chia cho số đối thủ, khởi điểm 1000. Khoảng điểm ghép trận nới dần 25 điểm mỗi giây chờ.
 

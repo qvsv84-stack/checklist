@@ -7,13 +7,11 @@ const production = env.NODE_ENV === "production";
 if (production && (env.JWT_SECRET?.length ?? 0) < 32) throw new Error("JWT_SECRET phải dài ít nhất 32 ký tự");
 if (production && !env.DATABASE_URL) throw new Error("Thiếu DATABASE_URL");
 
-let store: MemoryStore | PgStore = new MemoryStore();
-if (env.DATABASE_URL) { store = new PgStore(env.DATABASE_URL); await store.migrate(); }
+const store = env.DATABASE_URL ? await PgStore.open(env.DATABASE_URL) : new MemoryStore();
 
 const { app, lobby } = await buildApp({
   store, production, log: true,
   secret: env.JWT_SECRET ?? randomBytes(32).toString("hex"),
-  trustProxy: env.TRUST_PROXY === "1",
   ipHeader: env.CLIENT_IP_HEADER?.toLowerCase(),
   origins: env.ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean),
   metricsToken: env.METRICS_TOKEN,

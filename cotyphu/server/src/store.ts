@@ -1,17 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
-import type { Action, BotLevel, Rng, Rules } from "@ctp/engine";
+import type { MatchRecord, MatchSummary, User } from "@ctp/protocol";
 
-export type User = { id: string; name: string; mmr: number; games: number; wins: number };
-/** Đủ để dựng lại toàn bộ ván: hạt giống + luật + danh sách nước đi. */
-export type MatchRecord = {
-  engine: 1; seed: Rng; rules: Rules;
-  players: { id: string; name: string; bot: BotLevel | null }[];
-  log: [number, Action][]; ranking: number[];
-};
 export type Result = { userId: string; place: number; delta: number };
-export type MatchSummary = { id: string; ranked: boolean; place: number; delta: number; players: string[]; finishedAt: string };
+/** Tăng khi luật đổi khiến ván cũ xem lại ra kết quả khác. Lưu kèm mỗi ván. */
+const ENGINE_VERSION = 1;
 
 export interface Store {
   createUser(name: string): Promise<User>;
@@ -72,13 +66,19 @@ const USER = "id, name, mmr, games, wins";
 
 export class PgStore implements Store {
   private pool: pg.Pool;
-  constructor(url: string) {
+  private constructor(url: string) {
     this.pool = new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 15_000 });
     // Cơ sở dữ liệu miễn phí tự ngủ và cắt kết nối rảnh. Không nghe sự kiện này thì cả server sẽ sập.
     this.pool.on("error", (e) => console.error("db idle connection lost:", e.message));
   }
 
-  async migrate(): Promise<void> {
+  /** Nối tới cơ sở dữ liệu và cập nhật bảng. */
+  static async open(url: string): Promise<PgStore> {
+    const store = new PgStore(url);
+    await store.migrate();
+    return store;
+  }
+  private async migrate(): Promise<void> {
     const dir = new URL("../migrations/", import.meta.url);
     const c = await this.pool.connect();
     try {
@@ -123,7 +123,7 @@ export class PgStore implements Store {
     try {
       await c.query("begin");
       // Ghi lại lần hai (sau khi server khởi động lại đúng lúc) thì bỏ qua, không cộng điểm hai lần.
-      const ins = await c.query("insert into matches (id, ranked, record) values ($1, $2, $3) on conflict do nothing", [id, ranked, JSON.stringify(record)]);
+      const ins = await c.query("insert into matches (id, ranked, record) values ($1, $2, $3) on conflict do nothing", [id, ranked, JSON.stringify({ engine: ENGINE_VERSION, ...record })]);
       if (ins.rowCount) {
         // Khóa theo thứ tự id để hai ván kết thúc cùng lúc không khóa chéo nhau.
         for (const r of [...results].sort((a, b) => a.userId.localeCompare(b.userId))) {

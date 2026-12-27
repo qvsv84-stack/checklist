@@ -1,10 +1,10 @@
 import { WebSocket } from "ws";
 import { PRESETS, actor, decide, type Rules } from "@ctp/engine";
 import { buildApp, type Config } from "../src/app.ts";
-import type { ClientMsg, RoomView, ServerMsg } from "../src/protocol.ts";
+import type { ClientMsg, RoomView, ServerMsg } from "@ctp/protocol";
 import { MemoryStore, type Store } from "../src/store.ts";
 
-export const FAST = { bot: 1, waitGrace: 60, doneTtl: 60_000, tick: 10, second: 20 };
+export const FAST = { show: 0.001, bot: 1, waitGrace: 60, doneTtl: 60_000, tick: 10, second: 20 };
 export const RULES: Rules = { ...PRESETS.quick, turnSeconds: 120 };
 
 export async function start(over: Partial<Config> = {}, store: Store = new MemoryStore()) {

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { actor, apply, createGame } from "@ctp/engine";
-import { eloDeltas, parseRules } from "../src/lobby.ts";
+import { actor, parseRules, replay } from "@ctp/engine";
+import type { MatchRecord } from "@ctp/protocol";
+import { eloDeltas } from "../src/matchmaking.ts";
 import { Client, RULES, guest, join, start, table } from "./helpers.ts";
 
 const s = await start();
@@ -14,8 +15,8 @@ test("một ván online trọn vẹn: mọi máy thấy cùng trạng thái, lư
   await Promise.all([a, b].map((c) => c.until(() => !!c.result, "kết quả")));
   assert.deepEqual(a.last!.state, b.last!.state);
   const r = await fetch(`${base}/api/matches/${a.result!.matchId}`);
-  const { match } = await r.json() as { match: import("../src/store.ts").MatchRecord };
-  const end = match.log.reduce((g, [p, x]) => apply(g, p, x).state, createGame(match.players, match.rules, match.seed));
+  const { match } = await r.json() as { match: MatchRecord };
+  const end = replay(match);
   assert.deepEqual(end.ranking, a.last!.state.ranking);
   assert.ok(match.players.every((p) => p.id.length === 1), "không lộ id người chơi");
   const h = await (await fetch(`${base}/api/matches`, { headers: { cookie: a.cookie } })).json() as { matches: unknown[] };
@@ -170,18 +171,19 @@ test("chat: bỏ ký tự điều khiển, giới hạn tốc độ", async () =
 });
 
 test("luật và Elo", () => {
-  assert.throws(() => parseRules({ ...RULES, maxRounds: 0 }));
-  assert.throws(() => parseRules(null));
+  assert.equal(parseRules({ ...RULES, maxRounds: 0 }), null);
+  assert.equal(parseRules(null), null);
+  assert.deepEqual(parseRules({ ...RULES, thua: 1 }), RULES);
   assert.deepEqual(eloDeltas([{ id: "a", mmr: 1000 }, { id: "b", mmr: 1000 }]), { a: 16, b: -16 });
   assert.ok(eloDeltas([{ id: "a", mmr: 800 }, { id: "b", mmr: 1200 }]).a! > 28);
 });
 
 test("giới hạn theo IP: không lách được bằng X-Forwarded-For giả", async () => {
-  const t = await start({ guestLimit: 3, trustProxy: true, ipHeader: "cf-connecting-ip" });
+  const t = await start({ guestLimit: 3, ipHeader: "x-forwarded-for" });
   const hit = async (h: Record<string, string>) => (await fetch(`${t.base}/api/guest`, { method: "POST", headers: { origin: t.base, "content-type": "application/json", ...h }, body: '{"name":"x"}' })).status;
   const spoof = [];
   for (let i = 0; i < 5; i++) spoof.push(await hit({ "x-forwarded-for": `9.9.9.${i}, 1.1.1.1` }));
   assert.deepEqual(spoof, [200, 200, 200, 429, 429]);
-  assert.equal(await hit({ "cf-connecting-ip": "5.5.5.5", "x-forwarded-for": "1.1.1.1" }), 200);
+  assert.equal(await hit({ "x-forwarded-for": "1.1.1.1, 5.5.5.5" }), 200);
   await t.app.close();
 });
