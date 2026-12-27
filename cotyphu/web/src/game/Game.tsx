@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useApp } from "../app.ts";
 import { usePrefs } from "../prefs.ts";
 import type { Session } from "../session.ts";
-import { Btn, COLORS, Cat, Icon, Sheet } from "../ui.tsx";
+import { Btn, COLORS, Cat, Face, Icon, Sheet } from "../ui.tsx";
 import { Actions } from "./Actions.tsx";
 import { Board, Dice } from "./Board.tsx";
 import { Assets, TileSheet } from "./Deeds.tsx";
@@ -22,7 +22,7 @@ export type Live = {
   comeBack: () => void;
   chat: { count: number; panel: ReactNode };
 };
-export type SeatInfo = Pick<Seat, "name" | "bot" | "online" | "auto">;
+export type SeatInfo = Pick<Seat, "name" | "avatar" | "bot" | "online" | "auto">;
 export type CoachProps = { stage: Stage; mine: boolean; sheetOpen: boolean };
 type GameProps = {
   session: Session; seats: SeatInfo[]; live?: Live; onQuit: () => void;
@@ -66,7 +66,7 @@ export function Game({ session, seats, live, onQuit, coach, footer, result }: Ga
       <ul className="players" aria-label={t.players}>
         {state.players.map((p, i) => (
           <li key={p.id} className={`${who === i ? "now" : ""} ${p.bankrupt ? "out" : ""}`} style={{ "--own": COLORS[i] } as React.CSSProperties}>
-            <Cat p={i} />
+            <Face p={i} src={seats[i]!.avatar} />
             <span><b>{names[i]}</b>
               <small>{p.bankrupt ? t.out : seats[i]!.auto ? t.autoTag : !seats[i]!.online ? t.away : p.bot ? t.levels[p.bot] : p.jail ? t.inJail : `${t.worth} ${m(netWorth(state, i))}`}</small></span>
             <strong>{m(stage.cash[i]!)}</strong>
@@ -107,7 +107,7 @@ export function Game({ session, seats, live, onQuit, coach, footer, result }: Ga
           <p>{live ? t.quitOnline : t.quitLocal}</p>
           <div className="row"><Btn onClick={() => setOpen(null)}>{t.cancel}</Btn><Btn kind="danger" onClick={onQuit}>{t.quitOk}</Btn></div>
         </Sheet>)}
-      {state.phase === "over" && !busy && !hideEnd && result && <End s={state} me={me} names={names} onClose={() => setHideEnd(true)}>{result}</End>}
+      {state.phase === "over" && !busy && !hideEnd && result && <End s={state} me={me} names={names} seats={seats} onClose={() => setHideEnd(true)}>{result}</End>}
     </div>
   );
 }
@@ -130,13 +130,13 @@ function ChatButton({ count, open, onOpen }: { count: number; open: boolean; onO
   return <button type="button" className={`x ${count > seen ? "unread" : ""}`} aria-label={t.chat} onClick={onOpen}><Icon n="chat" /></button>;
 }
 
-function End({ s, me, names, children, onClose }: { s: PublicState; me: number | null; names: string[]; children: ReactNode; onClose: () => void }) {
+function End({ s, me, names, seats, children, onClose }: { s: PublicState; me: number | null; names: string[]; seats: SeatInfo[]; children: ReactNode; onClose: () => void }) {
   const { t, m } = usePrefs();
   const r = s.ranking!, first = r[0]!;
   return (
     <Sheet title={first === me ? t.won : t.lost(names[first]!)} onClose={onClose}>
       {first === me && <div className="confetti" aria-hidden="true">{Array.from({ length: 26 }, (_, i) => <i key={i} style={{ "--i": i, left: `${(i * 37) % 100}%`, background: ["#d5301f", "#f7d154", "#2f6a4a", "#58a9c9"][i % 4] } as React.CSSProperties} />)}</div>}
-      <ol className="ranking">{r.map((p, k) => <li key={p} className={p === me ? "me" : ""}><b>{t.place(k + 1)}</b><Cat p={p} /><span>{names[p]}</span><strong>{s.players[p]!.bankrupt ? t.out : m(netWorth(s, p))}</strong></li>)}</ol>
+      <ol className="ranking">{r.map((p, k) => <li key={p} className={p === me ? "me" : ""}><b>{t.place(k + 1)}</b><Face p={p} src={seats[p]!.avatar} /><span>{names[p]}</span><strong>{s.players[p]!.bankrupt ? t.out : m(netWorth(s, p))}</strong></li>)}</ol>
       {children}
     </Sheet>);
 }

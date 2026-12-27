@@ -14,6 +14,9 @@ services:
       DATABASE_URL: postgres://ctp:${DB_PASSWORD}@db:5432/ctp
       JWT_SECRET: ${JWT_SECRET:?Đặt JWT_SECRET trong .env}
       CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      APP_SUPABASE_URL: ${APP_SUPABASE_URL:-}
+      APP_SUPABASE_KEY: ${APP_SUPABASE_KEY:-}
+      APP_ORIGINS: ${APP_ORIGINS:-}
       METRICS_TOKEN: ${METRICS_TOKEN:-}
     ports: ["${PORT:-8080}:8080"]
     stop_grace_period: 15s

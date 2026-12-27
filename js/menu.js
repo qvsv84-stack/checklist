@@ -61,7 +61,7 @@
   $("homeUserBtn").addEventListener("click", openSheet);
   sheet.addEventListener("click", e => {
     /* Bấm nền, nút đóng, hoặc một mục bất kỳ đều đóng bảng */
-    if (e.target === sheet || e.target.closest("button, a")) closeSheet();
+    if (e.target === sheet || e.target.closest("button")) closeSheet();
   }, true);
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape" || !sheet.classList.contains("show")) return;

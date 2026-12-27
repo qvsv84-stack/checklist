@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 import type { MatchRecord, MatchSummary, User } from "@ctp/protocol";
+import type { Member } from "./member.ts";
 
 export type Result = { userId: string; place: number; delta: number };
 /** Tăng khi luật đổi khiến ván cũ xem lại ra kết quả khác. Lưu kèm mỗi ván. */
@@ -11,6 +12,8 @@ export interface Store {
   createUser(name: string): Promise<User>;
   getUser(id: string): Promise<User | null>;
   rename(id: string, name: string): Promise<User | null>;
+  /** Tạo hoặc cập nhật tài khoản của một thành viên app, nhận dạng bằng `appId`. */
+  saveMember(m: Member): Promise<User>;
   leaderboard(limit: number): Promise<User[]>;
   saveRoom(code: string, data: unknown): Promise<void>;
   deleteRoom(code: string): Promise<void>;
@@ -24,10 +27,11 @@ export interface Store {
 /** Dùng khi phát triển và kiểm thử. Tắt server là mất dữ liệu. */
 export class MemoryStore implements Store {
   users = new Map<string, User>();
+  private members = new Map<string, string>();
   rooms = new Map<string, string>();
   matches = new Map<string, { ranked: boolean; record: MatchRecord; results: Result[]; at: string }>();
   async createUser(name: string) {
-    const u: User = { id: randomUUID(), name, mmr: 1000, games: 0, wins: 0 };
+    const u: User = { id: randomUUID(), name, avatar: null, mmr: 1000, games: 0, wins: 0 };
     this.users.set(u.id, u);
     return { ...u };
   }
@@ -37,6 +41,11 @@ export class MemoryStore implements Store {
     if (!u) return null;
     u.name = name;
     return { ...u };
+  }
+  async saveMember({ appId, name, avatar }: Member) {
+    const id = this.members.get(appId) ?? (await this.createUser(name)).id;
+    this.members.set(appId, id);
+    return { ...Object.assign(this.users.get(id)!, { name, avatar }) };
   }
   async leaderboard(limit: number) {
     return [...this.users.values()].filter((u) => u.games > 0).sort((a, b) => b.mmr - a.mmr).slice(0, limit);
@@ -62,7 +71,7 @@ export class MemoryStore implements Store {
   async close() {}
 }
 
-const USER = "id, name, mmr, games, wins";
+const USER = "id, name, avatar, mmr, games, wins";
 
 export class PgStore implements Store {
   private pool: pg.Pool;
@@ -106,6 +115,11 @@ export class PgStore implements Store {
   }
   getUser(id: string) { return this.one<User>(`select ${USER} from users where id = $1`, [id]); }
   rename(id: string, name: string) { return this.one<User>(`update users set name = $2 where id = $1 returning ${USER}`, [id, name]); }
+  async saveMember({ appId, name, avatar }: Member) {
+    return (await this.one<User>(
+      `insert into users (id, name, avatar, app_id) values ($1, $2, $3, $4)
+       on conflict (app_id) do update set name = excluded.name, avatar = excluded.avatar returning ${USER}`, [randomUUID(), name, avatar, appId]))!;
+  }
   async leaderboard(limit: number) {
     return (await this.pool.query<User>(`select ${USER} from users where games > 0 order by mmr desc, id limit $1`, [limit])).rows;
   }

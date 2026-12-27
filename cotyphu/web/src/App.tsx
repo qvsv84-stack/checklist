@@ -2,6 +2,7 @@ import { LIMITS, type MatchRecord, type User } from "@ctp/protocol";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppContext, type AppActions, type Page } from "./app.ts";
 import { errorText } from "./i18n.ts";
+import { embedded, enterFromHost, tellHost } from "./host.ts";
 import { NameForm } from "./NameForm.tsx";
 import { api, net, useNet } from "./net.ts";
 import { BotSetup, LocalGame } from "./pages/Bot.tsx";
@@ -14,6 +15,7 @@ import { Replay } from "./pages/Replay.tsx";
 import { PrefsContext, usePrefsState } from "./prefs.ts";
 import { Settings } from "./Settings.tsx";
 import { Shell } from "./Shell.tsx";
+import { Btn } from "./ui.tsx";
 
 const INVITE = new RegExp(`^/r/([A-Za-z0-9]{${LIMITS.roomCode}})$`);
 const inviteCode = (): string | null => INVITE.exec(location.pathname)?.[1]?.toUpperCase() ?? null;
@@ -23,6 +25,8 @@ export function App() {
   const [invite, setInvite] = useState(inviteCode);
   const [page, setPage] = useState<Page>({ k: invite ? "online" : "home" });
   const [user, setUser] = useState<User | null>(null);
+  /** Đang hỏi server xem mình là ai. */
+  const [entry, setEntry] = useState<"asking" | "done" | "failed">("asking");
   const [settings, setSettings] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const { room } = useNet();
@@ -37,11 +41,26 @@ export function App() {
 
   useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), 3500); return () => clearTimeout(h); }, [toast]);
   useEffect(() => { net.onError = oops; }, [oops]);
-  useEffect(() => { api<{ user: User | null }>("/api/me").then((r) => { setUser(r.user); if (r.user) net.connect(); }, () => {}); }, []);
+  const enter = useCallback(() => {
+    setEntry("asking");
+    (embedded ? enterFromHost() : api<{ user: User | null }>("/api/me").then((r) => r.user))
+      .then((u) => { setUser(u); setEntry("done"); if (u) net.connect(); }, () => setEntry("failed"));
+  }, []);
+  useEffect(enter, [enter]);
   // Đang có ván online dở (vừa tải lại trang) thì đưa thẳng vào ván.
   useEffect(() => { if (room) setPage((p) => (p.k === "local" || p.k === "lesson" || p.k === "online" ? p : { k: "online" })); }, [room]);
 
-  const gate = (child: ReactNode) => (user ? child : <Shell title={t.yourName}><NameForm onDone={(u) => { setUser(u); net.connect(); }} /></Shell>);
+  /** Trang cần tài khoản: trong app thì dùng tài khoản app, ở trang riêng thì chỉ cần đặt tên. */
+  const gate = (child: ReactNode) => {
+    if (user) return child;
+    if (!embedded) return <Shell title={t.yourName}><NameForm onDone={(u) => { setUser(u); net.connect(); }} /></Shell>;
+    return (
+      <Shell title={t.signIn}><div className="empty-note">
+        {entry === "asking" ? <p role="status">{t.connecting}</p>
+          : entry === "failed" ? <><p>{t.noServer}</p><Btn kind="main" onClick={enter}>{t.retry}</Btn></>
+            : <><p>{t.signInWhy}</p><Btn kind="main" onClick={() => tellHost("login")}>{t.signIn}</Btn></>}
+      </div></Shell>);
+  };
   let view: ReactNode;
   switch (page.k) {
     case "home": view = <Home />; break;

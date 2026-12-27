@@ -20,12 +20,20 @@ e2e/      Kiểm thử bằng trình duyệt thật.
 
 **Xếp hạng.** Elo từng cặp, K = 32 chia cho số đối thủ, khởi điểm 1000. Khoảng điểm ghép trận nới dần 25 điểm mỗi giây chờ.
 
+## Chạy trong app Đảo Mèo
+
+App mở game trong một khung (`js/cotyphu.js` ở thư mục gốc) và gửi phiên Supabase của người chơi sang. Server (`server/src/member.ts`) kiểm tra chữ ký của phiên bằng khóa công khai của Supabase, đọc tên và ảnh từ app, rồi cấp phiên riêng của game. Tài khoản game gắn với mã tài khoản app, nên đổi tên hay đổi ảnh không làm mất điểm. Phiên game giữ trong bộ nhớ và gửi thẳng, vì trình duyệt chặn cookie của khung khác nguồn.
+
+Game chỉ đọc hồ sơ của app, không ghi gì vào Supabase. Đưa game lên trước rồi mới gộp phần app, vì bản game cũ từ chối chạy trong khung.
+
 ## Bảo mật
 
 | Rủi ro | Cách xử lý |
 | --- | --- |
 | Gian lận | Server kiểm tra mọi nước đi, client không giữ thông tin ẩn |
-| Chiếm phiên | JWT trong cookie `HttpOnly`, `SameSite=Lax`, `Secure` ở production |
+| Chiếm phiên | JWT trong cookie `HttpOnly`, `SameSite=Lax`, `Secure` ở production. Trong app: phiên 1 ngày, chỉ nằm trong bộ nhớ |
+| Mạo danh thành viên app | Kiểm tra chữ ký, nơi cấp, đối tượng và hạn của phiên Supabase; nhận dạng bằng mã tài khoản, không bằng tên |
+| Bị nhúng vào trang lạ | `frame-ancestors` chỉ cho các trang trong `APP_ORIGINS` |
 | CSRF và WebSocket từ trang lạ | Kiểm tra `Origin` với mọi yêu cầu ghi và mọi kết nối WebSocket |
 | XSS | React tự thoát ký tự, CSP chỉ cho script cùng nguồn |
 | SQL injection | Mọi truy vấn dùng tham số |
@@ -34,5 +42,5 @@ e2e/      Kiểm thử bằng trình duyệt thật.
 ## Giới hạn đã biết
 
 - Mỗi lần chỉ chạy một bản server, vì phòng nằm trong bộ nhớ của tiến trình đó. Muốn nhiều bản cần Redis để định tuyến phòng.
-- Tài khoản là khách, gắn với cookie. Xóa cookie là mất tài khoản và điểm.
+- Vào từ trang riêng của game thì tài khoản là khách, gắn với cookie. Xóa cookie là mất tài khoản và điểm.
 - Hai tài khoản của cùng một người có thể gặp nhau trong ghép trận để cày điểm; chưa có phát hiện.

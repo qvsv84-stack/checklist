@@ -1,9 +1,10 @@
 import { useApp } from "../app.ts";
 import { lessonTaken, startLesson } from "../game/lesson.ts";
+import { embedded, tellHost } from "../host.ts";
 import { usePrefs } from "../prefs.ts";
 import { useState } from "react";
 import { LocalSession } from "../session.ts";
-import { Btn, Cat, Icon } from "../ui.tsx";
+import { Btn, Cat, Face, Icon } from "../ui.tsx";
 
 export function Home() {
   const { t, lang, set } = usePrefs(), { user, go, openSettings } = useApp();
@@ -15,11 +16,11 @@ export function Home() {
   return (
     <div className="home">
       <header className="hero">
-        <div className="top"><button type="button" className="lang" onClick={() => set({ lang: lang === "vi" ? "en" : "vi" })} lang={lang === "vi" ? "en" : "vi"}>{lang === "vi" ? "English" : "Tiếng Việt"}</button>
+        <div className="top">{embedded && <Btn icon="back" className="to-app" onClick={() => tellHost("close")}>{t.toApp}</Btn>}<button type="button" className="lang" onClick={() => set({ lang: lang === "vi" ? "en" : "vi" })} lang={lang === "vi" ? "en" : "vi"}>{lang === "vi" ? "English" : "Tiếng Việt"}</button>
           <button type="button" className="x" aria-label={t.settings} onClick={openSettings}><Icon n="gear" /></button></div>
         <div className="cats" aria-hidden="true">{[3, 0, 1, 2].map((p) => <Cat key={p} p={p} />)}</div>
         <h1>{t.title}</h1><p>{t.tagline}</p>
-        {user && <p className="hello"><b>{user.name}</b> · {t.mmr} {user.mmr}</p>}
+        {user && <p className="hello">{user.avatar && <Face p={2} src={user.avatar} />}<b>{user.name}</b> · {t.mmr} {user.mmr}</p>}
       </header>
       <nav className="cards" aria-label={t.title}>
         {saved && card("play", t.resume, t.quitLocal, () => { const s = LocalSession.resume(); if (s) go({ k: "local", s }); }, "wide gold")}

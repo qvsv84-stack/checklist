@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import type { ApiErrorCode } from "@ctp/protocol";
 import { sessions } from "./auth.ts";
 import { Lobby, type Timing } from "./lobby.ts";
+import type { HostApp } from "./member.ts";
 import { attachSocket } from "./socket.ts";
 import type { Store } from "./store.ts";
 import { cleanName } from "./text.ts";
@@ -18,6 +19,7 @@ export type Config = {
   store: Store; secret: string; production: boolean; log?: boolean;
   /** Header do proxy ghi, chứa IP thật của người chơi. Bỏ trống khi không có proxy phía trước. */
   ipHeader?: string;
+  hostApp?: HostApp;
   origins?: string[]; metricsToken?: string; timing?: Partial<Timing>; guestLimit?: number; messagesPerSecond?: number;
 };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -35,12 +37,13 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {
-        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", "data:"],
-        connectSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'none'"], frameAncestors: ["'none'"], formAction: ["'self'"],
+        defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"], imgSrc: ["'self'", "data:", ...(cfg.hostApp ? [cfg.hostApp.avatarOrigin] : [])],
+        connectSrc: ["'self'"], objectSrc: ["'none'"], baseUri: ["'none'"], frameAncestors: cfg.hostApp?.origins ?? ["'none'"], formAction: ["'self'"],
         upgradeInsecureRequests: cfg.production ? [] : null,
       },
     },
     hsts: cfg.production,
+    xFrameOptions: false, // frame-ancestors ở trên đã lo, và header này không ghi được danh sách trang
   });
   /** Chỉ tin phần tử cuối của header: đó là phần proxy ghi thêm, các phần trước có thể do client giả. */
   const clientIp = (req: IncomingMessage): string => {
@@ -61,7 +64,10 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
     if (req.method !== "GET" && req.method !== "HEAD" && !sameOrigin(req)) return refuse(reply, 403, "bad_origin");
   });
 
-  app.get("/healthz", { config: { rateLimit: false } }, async () => ({ ok: true }));
+  app.get("/healthz", { config: { rateLimit: false } }, async (_req, reply) => {
+    reply.header("cross-origin-resource-policy", "cross-origin"); // app gọi để đánh thức server trước khi nhúng game
+    return { ok: true };
+  });
   app.get("/metrics", async (req, reply) => {
     if (!cfg.metricsToken || req.headers.authorization !== `Bearer ${cfg.metricsToken}`) return refuse(reply, 404, "not_found");
     const m = { connections: lobby.conns.size, rooms: lobby.rooms.size, queue: lobby.queued, rss_bytes: process.memoryUsage().rss };
@@ -71,21 +77,30 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
     ].join("\n") + "\n");
   });
   app.get("/api/me", async (req, reply) => {
-    const u = await auth.userOf(req.cookies);
+    const u = await auth.userOf(req.headers);
     if (u) await auth.issue(reply, u.id);
     return { user: u };
   });
   app.post("/api/guest", { config: { rateLimit: { max: cfg.guestLimit ?? 20, timeWindow: "10 minutes" } } }, async (req, reply) => {
     const name = cleanName((req.body as { name?: unknown } | null)?.name);
     if (!name) return refuse(reply, 400, "bad_name");
-    const old = await auth.userOf(req.cookies);
+    const old = await auth.userOf(req.headers);
     const user = old ? (await cfg.store.rename(old.id, name))! : await cfg.store.createUser(name);
     await auth.issue(reply, user.id);
     return { user };
   });
+  app.post("/api/app-login", { config: { rateLimit: { max: 60, timeWindow: "10 minutes" } } }, async (req, reply) => {
+    const sent = (req.body as { token?: unknown } | null)?.token;
+    if (!cfg.hostApp || typeof sent !== "string") return refuse(reply, 401, "no_session");
+    let member;
+    try { member = await cfg.hostApp.verify(sent); } catch (err) { req.log.error({ err }, "app login failed"); return refuse(reply, 503, "app_down"); }
+    if (!member) return refuse(reply, 401, "no_session");
+    const user = await cfg.store.saveMember(member);
+    return { user, token: await auth.tokenFor(user.id) };
+  });
   app.get("/api/leaderboard", async () => ({ top: await cfg.store.leaderboard(50) }));
   app.get("/api/matches", async (req, reply) => {
-    const u = await auth.userOf(req.cookies);
+    const u = await auth.userOf(req.headers);
     return u ? { matches: await cfg.store.history(u.id, 20) } : refuse(reply, 401, "no_session");
   });
   app.get<{ Params: { id: string } }>("/api/matches/:id", async (req, reply) => {
@@ -107,7 +122,7 @@ export async function buildApp(cfg: Config): Promise<{ app: FastifyInstance; lob
     return refuse(reply, 404, "not_found");
   });
 
-  attachSocket(app, lobby, { sameOrigin, clientIp, userOf: (req) => auth.userOf(app.parseCookie(req.headers.cookie ?? "")), messagesPerSecond: cfg.messagesPerSecond ?? 10 });
+  attachSocket(app, lobby, { sameOrigin, clientIp, userOf: (req) => auth.userOf(req.headers), messagesPerSecond: cfg.messagesPerSecond ?? 10 });
   app.addHook("onClose", () => cfg.store.close());
   return { app, lobby };
 }

@@ -1,4 +1,5 @@
 import { useApp } from "./app.ts";
+import { embedded } from "./host.ts";
 import { NameForm } from "./NameForm.tsx";
 import { usePrefs } from "./prefs.ts";
 import { Choice, Sheet, Toggle } from "./ui.tsx";
@@ -11,6 +12,6 @@ export function Settings({ onClose }: { onClose: () => void }) {
       <Toggle label={t.sound} value={sound} onChange={(v) => set({ sound: v })} />
       <Toggle label={t.fast} value={fast} onChange={(v) => set({ fast: v })} />
       <Toggle label={t.motion} value={calm} onChange={(v) => set({ calm: v })} />
-      {user && <NameForm key={user.id} initial={user.name} onDone={(u) => { setUser(u); onClose(); }} />}
+      {user && !embedded && <NameForm key={user.id} initial={user.name} onDone={(u) => { setUser(u); onClose(); }} />}
     </Sheet>);
 }

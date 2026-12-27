@@ -1,7 +1,7 @@
 import { WebSocket } from "ws";
 import { PRESETS, actor, decide, type Rules } from "@ctp/engine";
 import { buildApp, type Config } from "../src/app.ts";
-import type { ClientMsg, RoomView, ServerMsg } from "@ctp/protocol";
+import { WS_PROTOCOL, type ClientMsg, type RoomView, type ServerMsg } from "@ctp/protocol";
 import { MemoryStore, type Store } from "../src/store.ts";
 
 export const FAST = { show: 0.001, bot: 1, waitGrace: 60, doneTtl: 60_000, tick: 10, second: 20 };
@@ -27,8 +27,8 @@ export class Client {
   errors: string[] = []; raw: string[] = []; closed: number | null = null; autoplay = false;
   private waiters = new Set<() => void>();
   ws: WebSocket;
-  constructor(base: string, cookie: string, origin = base) {
-    this.ws = new WebSocket(`${base.replace("http", "ws")}/ws`, { headers: { cookie, origin } });
+  constructor(base: string, cookie: string, origin = base, token?: string) {
+    this.ws = new WebSocket(`${base.replace("http", "ws")}/ws`, token ? [WS_PROTOCOL, token] : [], { headers: { cookie, origin } });
     this.ws.on("error", () => {});
     this.ws.on("close", (c) => { this.closed = c; this.poke(); });
     this.ws.on("message", (d) => {

@@ -15,3 +15,10 @@ services:
         generateValue: true
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
+      # App Đảo Mèo được nhúng game và dùng chung tài khoản. Khóa anon là khóa công khai, có sẵn trong js/config.js.
+      - key: APP_SUPABASE_URL
+        value: https://tumjcsaexddioecwjolp.supabase.co
+      - key: APP_SUPABASE_KEY
+        value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1bWpjc2FleGRkaW9lY3dqb2xwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5MjY0MTAsImV4cCI6MjEwNzUwMjQxMH0.hNYdnleEYK5EJFKYxBMxJMdBF1iXsv1aaLHBfb2nPyQ
+      - key: APP_ORIGINS
+        value: https://checklist-topaz-one.vercel.app

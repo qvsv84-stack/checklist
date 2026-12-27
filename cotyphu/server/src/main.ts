@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { buildApp } from "./app.ts";
+import { daoMeo } from "./member.ts";
 import { MemoryStore, PgStore } from "./store.ts";
 
 const env = process.env;
@@ -9,11 +10,13 @@ if (production && !env.DATABASE_URL) throw new Error("Thiếu DATABASE_URL");
 
 const store = env.DATABASE_URL ? await PgStore.open(env.DATABASE_URL) : new MemoryStore();
 
+const list = (s?: string): string[] => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const { app, lobby } = await buildApp({
   store, production, log: true,
   secret: env.JWT_SECRET ?? randomBytes(32).toString("hex"),
   ipHeader: env.CLIENT_IP_HEADER?.toLowerCase(),
-  origins: env.ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean),
+  origins: list(env.ALLOWED_ORIGINS),
+  hostApp: env.APP_SUPABASE_URL && env.APP_SUPABASE_KEY ? daoMeo(env.APP_SUPABASE_URL, env.APP_SUPABASE_KEY, list(env.APP_ORIGINS)) : undefined,
   metricsToken: env.METRICS_TOKEN,
 });
 const restored = await lobby.restore();

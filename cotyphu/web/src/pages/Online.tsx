@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../app.ts";
 import { Chat } from "../Chat.tsx";
 import { Game } from "../game/Game.tsx";
+import { inviteUrl } from "../host.ts";
 import { LinkBar } from "../LinkBar.tsx";
 import { net, useNet } from "../net.ts";
 import { usePrefs } from "../prefs.ts";
 import { RulesPicker } from "../RulesPicker.tsx";
 import { Shell } from "../Shell.tsx";
-import { Btn, Cat } from "../ui.tsx";
+import { Btn, Face } from "../ui.tsx";
 
 /** Giữ bản luật tại máy chủ phòng, vì chờ server phản hồi thì thanh kéo sẽ giật về giá trị cũ. Gửi gộp để kéo nhanh không vượt giới hạn tin nhắn. */
 function HostControls({ initial, seats }: { initial: Rules; seats: number }) {
@@ -54,14 +55,14 @@ export function Online({ invite, clearInvite }: { invite: string | null; clearIn
         </div></>} />);
 
   if (room) {
-    const host = room.host === id, url = `${location.origin}/r/${room.code}`;
+    const host = room.host === id, url = inviteUrl(room.code);
     return (
       <Shell title={t.room} onBack={leave}>
         <div className="ticket"><small>{t.roomCode}</small><output>{room.code}</output><p>{t.shareHint}</p>
           <Btn onClick={() => navigator.clipboard?.writeText(url).then(() => say(t.copied), () => say(url)) ?? say(url)}>{t.copyLink}</Btn></div>
         <ul className="seats">{Array.from({ length: MAX_PLAYERS }, (_, i) => {
           const s = room.seats[i];
-          return s ? <li key={s.id}><Cat p={i} /><span><b>{s.name}{s.id === id ? ` (${t.you})` : ""}</b><small>{s.id === room.host ? t.host : s.bot ? t.levels[s.bot] : s.online ? `${t.mmr} ${s.mmr}` : t.away}</small></span>
+          return s ? <li key={s.id}><Face p={i} src={s.avatar} /><span><b>{s.name}{s.id === id ? ` (${t.you})` : ""}</b><small>{s.id === room.host ? t.host : s.bot ? t.levels[s.bot] : s.online ? `${t.mmr} ${s.mmr}` : t.away}</small></span>
             {host && s.id !== id && <Btn kind="ghost" onClick={() => net.send({ t: "kick", id: s.id })}>{t.kick}</Btn>}</li>
             : <li key={i} className="empty"><span>{t.emptySeat}</span>{host && i === room.seats.length && BOT_LEVELS.map((l) => <Btn key={l} aria-label={`${t.addBot}: ${t.levels[l]}`} icon="bot" onClick={() => net.send({ t: "addBot", level: l })}>{t.levels[l]}</Btn>)}</li>;
         })}</ul>

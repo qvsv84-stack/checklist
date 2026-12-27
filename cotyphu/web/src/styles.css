@@ -27,7 +27,8 @@ h1, h2 { font-family: var(--display); font-weight: 400; line-height: 1.2; text-w
 ul, ol { margin: 0; padding: 0; list-style: none; }
 small { font-size: 13px; color: var(--muted); }
 .icon { width: 22px; height: 22px; flex: none; }
-.cat { width: 32px; height: 32px; flex: none; display: block; }
+.cat { width: 32px; height: 32px; flex: none; display: block; } .avatar { border-radius: 50%; border: 2.5px solid; object-fit: cover; background: var(--paper); }
+.lb .avatar { display: inline-block; vertical-align: middle; width: 26px; height: 26px; margin-right: 8px; } .hello .avatar { display: inline-block; vertical-align: middle; margin-right: 8px; }
 .grow { flex: 1; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .row > .btn { flex: 1 1 auto; }
@@ -51,7 +52,7 @@ small { font-size: 13px; color: var(--muted); }
 .home { min-height: 100dvh; background: var(--ground); padding-bottom: 32px; }
 .hero { background: var(--waves); color: #fff; text-align: center; padding: max(10px, env(safe-area-inset-top)) 16px 76px; }
 .hero .top { display: flex; justify-content: space-between; align-items: center; max-width: 900px; margin: 0 auto; }
-.lang { min-height: 44px; padding: 0 12px; font-weight: 700; }
+.lang { min-height: 44px; padding: 0 12px; font-weight: 700; } .to-app { min-height: 44px; color: var(--ink); margin-right: auto; }
 .cats { display: flex; justify-content: center; margin: 20px 0 6px; }
 .cats .cat { width: 58px; height: 58px; margin: 0 -3px; animation: peek .6s var(--ease) backwards; }
 .cats .cat:nth-child(2) { animation-delay: .08s; } .cats .cat:nth-child(3) { animation-delay: .16s; } .cats .cat:nth-child(4) { animation-delay: .24s; }

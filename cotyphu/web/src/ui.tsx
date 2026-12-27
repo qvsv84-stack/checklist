@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePrefs } from "./prefs.ts";
 import { play } from "./sound.ts";
 
@@ -17,6 +17,13 @@ export function Cat({ p, title }: { p: number; title?: string }) {
       <path d="M17.800 25.500h4.400L20 28z" fill="#fffffc" />
     </svg>
   );
+}
+
+/** Ảnh đại diện trong app Đảo Mèo, viền theo màu quân. Không có ảnh hoặc ảnh hỏng thì hiện quân mèo. */
+export function Face({ p, src }: { p: number; src: string | null | undefined }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (!src || src === broken) return <Cat p={p} />;
+  return <img className="cat avatar" src={src} alt="" referrerPolicy="no-referrer" style={{ borderColor: COLORS[p % 4] }} onError={() => setBroken(src)} />;
 }
 
 const PATHS: Record<string, string> = {

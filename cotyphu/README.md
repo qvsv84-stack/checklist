@@ -58,6 +58,7 @@ Tạo dịch vụ web từ `Dockerfile`, thư mục gốc `cotyphu`, thêm Postg
 | `DATABASE_URL` | Có | Chuỗi kết nối PostgreSQL |
 | `JWT_SECRET` | Có | Tối thiểu 32 ký tự. Đổi giá trị này là mọi người chơi mất phiên |
 | `CLIENT_IP_HEADER` | Khi có proxy | Tên header mà proxy ghi IP người chơi: `cf-connecting-ip` trên Render, `x-forwarded-for` với Caddy hoặc Nginx. Bỏ trống khi không có proxy |
+| `APP_SUPABASE_URL`, `APP_SUPABASE_KEY`, `APP_ORIGINS` | Không | Cho app Đảo Mèo nhúng game và dùng chung tài khoản. Khóa là khóa anon công khai |
 | `ALLOWED_ORIGINS` | Không | Tên miền khác được phép kết nối, cách nhau bằng dấu phẩy |
 | `METRICS_TOKEN` | Không | Bật `/metrics` (Prometheus), gọi kèm `Authorization: Bearer <token>` |
 

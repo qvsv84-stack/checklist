@@ -87,7 +87,7 @@ export class Lobby {
     const room = this.roomOf(user.id);
     if (!room) return conn.send({ t: "room", room: null });
     const seat = room.seats.find((s) => s.id === user.id)!;
-    seat.online = true; seat.name = user.name;
+    seat.online = true; seat.name = user.name; seat.avatar = user.avatar;
     this.wake(room, seat);
     this.pushRoom(room);
     if (room.game) conn.send(this.stateMsg(room, []));
@@ -211,7 +211,7 @@ export class Lobby {
     return room;
   }
   private seat(room: Room, u: User): void {
-    room.seats.push({ id: u.id, name: u.name, bot: null, online: this.conns.has(u.id), auto: false, mmr: u.mmr });
+    room.seats.push({ id: u.id, name: u.name, avatar: u.avatar, bot: null, online: this.conns.has(u.id), auto: false, mmr: u.mmr });
     this.where.set(u.id, room.code);
     this.pushRoom(room);
   }
@@ -376,5 +376,5 @@ const saved = (r: Room): SavedRoom => ({ ...info(r), game: r.game! });
 const newRoom = (r: RoomInfo, game: Game | null = null): Room => ({ ...r, game, chat: [], chatSeq: 0, missed: {}, deadline: 0, key: "" });
 function botSeat(room: Room, level: BotLevel): Seat {
   const name = BOT_NAMES.find((n) => room.seats.every((s) => s.name !== n))!;
-  return { id: `bot-${randomUUID()}`, name, bot: level, online: true, auto: false, mmr: 1000 };
+  return { id: `bot-${randomUUID()}`, name, avatar: null, bot: level, online: true, auto: false, mmr: 1000 };
 }

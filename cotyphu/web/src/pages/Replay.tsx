@@ -12,7 +12,7 @@ export function Replay({ record }: { record: GameRecord }) {
   const s = useMemo(() => new ReplaySession(record), [record, run]);
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   useEffect(() => { const off = s.subscribe(refresh); return () => { off(); s.pause(); }; }, [s]);
-  const seats = useMemo(() => record.players.map((p) => ({ name: p.name, bot: p.bot, online: true, auto: false })), [record]);
+  const seats = useMemo(() => record.players.map((p) => ({ name: p.name, avatar: null, bot: p.bot, online: true, auto: false })), [record]);
   const toggle = () => { if (s.playing) s.pause(); else s.play(); refresh(); };
   return <Game key={run} session={s} seats={seats} onQuit={home} footer={
     <div className="prompt"><progress max={record.log.length} value={s.at} aria-label={t.replay} />

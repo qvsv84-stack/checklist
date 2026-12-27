@@ -1,13 +1,23 @@
 /** Chạy trình duyệt thật: tutorial, ván với máy, ván online hai người có rớt mạng. Ảnh chụp ở e2e/out. */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { chromium, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { buildApp } from "../server/src/app.ts";
+import type { HostApp } from "../server/src/member.ts";
 import { MemoryStore } from "../server/src/store.ts";
 
 const OUT = new URL("./out/", import.meta.url);
 await mkdir(OUT, { recursive: true });
-const { app, lobby } = await buildApp({ store: new MemoryStore(), secret: "e".repeat(40), production: false, timing: { bot: 700 } });
+/** App giả chạy ở localhost còn game ở 127.0.0.1, để trình duyệt coi là hai trang khác nhau như ngoài thật. */
+const HOST_PORT = 20_000 + (process.pid % 20_000);
+const PEOPLE: Record<string, string> = { lan: "Lan Xinh", minh: "Minh Béo" };
+const hostApp: HostApp = {
+  origins: [`http://localhost:${HOST_PORT}`], avatarOrigin: "data:",
+  verify: async (t) => (PEOPLE[t] ? { appId: t, name: PEOPLE[t], avatar: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9' fill='pink'/><circle cx='4.5' cy='4.500' r='2.500' fill='teal'/></svg>" } : null),
+};
+const { app, lobby } = await buildApp({ hostApp, store: new MemoryStore(), secret: "e".repeat(40), production: false, timing: { bot: 700 } });
 await app.listen({ port: 0, host: "127.0.0.1" });
 const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
 const browser: Browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.CHANNEL ?? "chrome" });
@@ -27,7 +37,7 @@ async function open(name: string, o: BrowserContextOptions, prefs = {}, path = "
   page.setDefaultTimeout(15_000);
   page.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/WebSocket|ERR_INTERNET|Failed to load resource/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
-  await page.goto(base + path);
+  await page.goto(path.startsWith("http") ? path : base + path);
   return page;
 }
 const shot = (p: Page, n: string) => p.screenshot({ path: decodeURIComponent(new URL(`${n}.png`, OUT).pathname.replace(/^\/(\w:)/, "$1")) });
@@ -158,6 +168,59 @@ const tests: Record<string, () => Promise<void>> = {
     await b.waitForTimeout(400); await shot(b, "25-end-phone");
     await btn(a, "Chơi lại").click();
     await btn(a, "Bắt đầu").waitFor();
+  },
+  /** Game chạy trong khung của app, dùng đúng js/cotyphu.js và css của app; Supabase được thay bằng bản giả. */
+  async inApp() {
+    const root = new URL("../../", import.meta.url);
+    let member = true;
+    const page_ = (await readFile(new URL("index.html", root), "utf8")).match(/<button id="monopolyBtn".*?<\/button>/)![0];
+    const host = createServer(async (req, res) => {
+      const path = req.url!.split("?")[0]!;
+      if (path === "/js/cotyphu.js" || path === "/css/base.css") return res.setHeader("content-type", path.endsWith("css") ? "text/css" : "text/javascript").end(await readFile(new URL(`.${path}`, root)));
+      if (path !== "/") return res.writeHead(404).end();
+      res.setHeader("content-type", "text/html; charset=utf-8").end(`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/css/base.css"><p>Trang chủ app</p>${page_}
+        <script>window.__SRANK_CONFIG = { CO_TY_PHU_URL: "${base}" };
+        const hear = []; window.token = ${member ? '"lan"' : "null"};
+        window.__sb = { auth: { getSession: async () => ({ data: { session: token && { access_token: token } } }) } };
+        window.SRank = { openLogin() { document.title = "login"; }, Auth: { onChange: (f) => hear.push(f) } };
+        window.signIn = (t) => { token = t; hear.forEach((f) => f({ id: t })); };</script><script src="/js/cotyphu.js"></script>`);
+    });
+    await new Promise<void>((r) => host.listen(HOST_PORT, r));
+    try {
+      // Giả lập tỉ lệ màn hình 2 làm khung khác nguồn bị thu còn một nửa; máy thật không bị.
+      const a = await open("app A", { ...PHONE, deviceScaleFactor: 1 }, {}, `http://localhost:${HOST_PORT}/`), g = a.frameLocator(".ctp iframe");
+      await a.locator("#monopolyBtn").click();
+      await g.getByText("Lan Xinh").waitFor();
+      await a.waitForTimeout(700); await shot(a, "40-app-home");
+      await g.getByRole("button", { name: /Chơi với bạn/ }).click();
+      await g.getByRole("button", { name: "Tạo phòng mới" }).click();
+      const code = await g.locator("output").innerText();
+      assert.equal(await g.locator(".seats img.avatar").count(), 1);
+      assert.equal(await g.locator("body").evaluate(() => innerWidth), 390);
+      await a.waitForTimeout(300); await shot(a, "41-app-room");
+
+      // Người được mời chưa đăng nhập app: đăng nhập xong thì vào thẳng phòng.
+      member = false;
+      const b = await open("app B", DESK, {}, `http://localhost:${HOST_PORT}/?phong=${code}`), h = b.frameLocator(".ctp iframe");
+      assert.equal(new URL(b.url()).search, "");
+      await h.getByRole("button", { name: "Đăng nhập" }).click();
+      await b.locator(".ctp").waitFor({ state: "detached" });
+      assert.equal(await b.title(), "login");
+      await b.evaluate(() => (window as unknown as { signIn(t: string): void }).signIn("minh"));
+      await g.getByText("Minh Béo").first().waitFor();
+      await h.getByText("Lan Xinh").first().waitFor();
+      await shot(b, "42-app-invited");
+      await g.getByRole("button", { name: "Bắt đầu" }).click();
+      await h.locator(".board").waitFor();
+      assert.ok(await h.locator(".players img.avatar").first().evaluate((i: HTMLImageElement) => i.naturalWidth > 0 && i.offsetWidth < 40));
+      await a.waitForTimeout(500); await shot(a, "43-app-game-phone"); await shot(b, "44-app-game-desktop");
+
+      // Nút quay lại của điện thoại đóng game; mở lại thì về đúng ván.
+      await a.goBack();
+      await a.locator(".ctp").waitFor({ state: "detached" });
+      await a.locator("#monopolyBtn").click();
+      await g.locator(".board").waitFor();
+    } finally { host.closeAllConnections(); host.close(); }
   },
   async english() {
     const p = await open("en", { ...PHONE, viewport: { width: 320, height: 640 } }, { lang: "en" });

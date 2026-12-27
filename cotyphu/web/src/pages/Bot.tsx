@@ -30,8 +30,8 @@ export function BotSetup() {
 
 /** `lesson`: ván học chơi, có lời hướng dẫn và không xem lại được. */
 export function LocalGame({ s, lesson = false }: { s: LocalSession; lesson?: boolean }) {
-  const { t } = usePrefs(), { home, go, oops } = useApp();
-  const seats = useMemo(() => s.record.players.map((p, i) => ({ name: i === s.me ? t.you : p.name, bot: p.bot, online: true, auto: false })), [s, t]);
+  const { t } = usePrefs(), { user, home, go, oops } = useApp();
+  const seats = useMemo(() => s.record.players.map((p, i) => ({ name: i === s.me ? t.you : p.name, avatar: i === s.me ? user?.avatar ?? null : null, bot: p.bot, online: true, auto: false })), [s, t, user]);
   useEffect(() => { s.onError = oops; }, [s, oops]);
   useEffect(() => () => s.stop(), [s]);
   return <Game session={s} seats={seats} onQuit={home} coach={lesson ? (c) => <Tutorial {...c} onHome={home} /> : undefined}

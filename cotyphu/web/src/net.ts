@@ -1,5 +1,5 @@
 import type { Action, Mode, PublicState } from "@ctp/engine";
-import { CLOSE_REPLACED, addChat, type ClientMsg, type RoomView, type ServerMsg } from "@ctp/protocol";
+import { CLOSE_REPLACED, WS_PROTOCOL, addChat, type ClientMsg, type RoomView, type ServerMsg } from "@ctp/protocol";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Session, Update } from "./session.ts";
 
@@ -12,8 +12,13 @@ export type NetState = {
 };
 const EMPTY: NetState = { link: "off", id: "", room: null, started: false, queue: null, deadline: 0, pending: false, result: null };
 
+/** Phiên khi chạy trong app, nơi trình duyệt chặn cookie. Chỉ giữ trong bộ nhớ. */
+let session: string | null = null;
+export const setSession = (token: string): void => { session = token; };
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetch(path, body === undefined ? undefined : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const headers: Record<string, string> = session ? { authorization: `Bearer ${session}` } : {};
+  const r = await fetch(path, body === undefined ? { headers } : { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "other");
   return (await r.json()) as T;
 }
@@ -48,7 +53,7 @@ class Net {
     if (this.ws) return;
     clearTimeout(this.retry);
     this.patch({ link: this.tries ? "lost" : "connecting" });
-    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`, session ? [WS_PROTOCOL, session] : []);
     this.ws = ws;
     this.heard = Date.now();
     clearInterval(this.beat);
