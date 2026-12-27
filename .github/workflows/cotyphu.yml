@@ -1,7 +1,7 @@
 name: Cờ Tỷ Phú
 on:
-  push: { branches: [main], paths: ["cotyphu/**", ".github/workflows/cotyphu.yml"] }
-  pull_request: { paths: ["cotyphu/**", ".github/workflows/cotyphu.yml"] }
+  push: { branches: [main], paths: ["cotyphu/**", "js/game-frame.js", "css/base.css", ".github/workflows/cotyphu.yml"] }
+  pull_request: { paths: ["cotyphu/**", "js/game-frame.js", "css/base.css", ".github/workflows/cotyphu.yml"] }
 permissions: { contents: read }
 defaults: { run: { working-directory: cotyphu } }
 jobs:

@@ -1,15 +1,12 @@
 import { BOARD, CARDS, JAIL, JAIL_FEE, JAIL_TRIES, MAX_LEVEL, OWNABLE, PASS_CARD, PASS_START, SIZE, houseCost, mortgageValue, price, redeemCost } from "./board.ts";
-import { rollDice, shuffle, type Rng } from "./rng.ts";
-import { MAX_PLAYERS, MIN_PLAYERS, type BotLevel, type Rules } from "./rules.ts";
+import { RuleError, shuffle, type BotLevel, type Rng } from "@ctp/common";
+import { rollDice } from "./dice.ts";
+import { MAX_PLAYERS, MIN_PLAYERS, type Rules } from "./rules.ts";
 import {
   MAX_TRADES, actor, allowed, canTradeTile, liquidity, minBid, netWorth, ownedBy, rentFor, whyNot,
   type Action, type CashReason, type GameEvent, type GameState, type Phase, type RuleCode,
 } from "./state.ts";
 
-export class RuleError extends Error {
-  code: RuleCode;
-  constructor(code: RuleCode) { super(code); this.code = code; }
-}
 function need(ok: unknown, code: RuleCode): asserts ok { if (!ok) throw new RuleError(code); }
 
 export function createGame(players: { id: string; name: string; bot?: BotLevel | null }[], rules: Rules, seed: Rng): GameState {

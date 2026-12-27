@@ -1,4 +1,4 @@
-/** Chạy trình duyệt thật: tutorial, ván với máy, ván online hai người có rớt mạng. Ảnh chụp ở e2e/out. */
+/** Chạy trình duyệt thật cho cả hai game. `node e2e/run.ts tên,tên` để chạy riêng vài bài. Ảnh chụp ở e2e/out. */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { readFile } from "node:fs/promises";
@@ -17,7 +17,7 @@ const hostApp: HostApp = {
   origins: [`http://localhost:${HOST_PORT}`], avatarOrigin: "data:",
   verify: async (t) => (PEOPLE[t] ? { appId: t, name: PEOPLE[t], avatar: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'><rect width='9' height='9' fill='pink'/><circle cx='4.5' cy='4.500' r='2.500' fill='teal'/></svg>" } : null),
 };
-const { app, lobby } = await buildApp({ hostApp, store: new MemoryStore(), secret: "e".repeat(40), production: false, timing: { bot: 700 } });
+const { app, lobbies } = await buildApp({ hostApp, store: new MemoryStore(), secret: "e".repeat(40), production: false, timing: { bot: 700 } });
 await app.listen({ port: 0, host: "127.0.0.1" });
 const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
 const browser: Browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.CHANNEL ?? "chrome" });
@@ -35,6 +35,7 @@ async function open(name: string, o: BrowserContextOptions, prefs = {}, path = "
     server.onMessage((m) => void setTimeout(() => ws.send(m), lag));
   });
   page.setDefaultTimeout(15_000);
+  page.on("crash", () => problems.push(`${name}: trang bị sập`));
   page.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/WebSocket|ERR_INTERNET|Failed to load resource/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
   await page.goto(path.startsWith("http") ? path : base + path);
@@ -76,6 +77,17 @@ async function autoplay(p: Page, stop: () => Promise<boolean>) {
   }
 }
 
+/** Đánh theo nút "Gợi ý" cho đến khi `stop` đúng. */
+async function playCards(p: Page, stop: () => Promise<boolean>) {
+  const end = Date.now() + LONGEST, quick = { timeout: 700 };
+  while (!(await stop())) {
+    if (Date.now() > end) throw new Error("ván Tiến Lên không kết thúc");
+    const pass = btn(p, "Bỏ lượt"), hint = btn(p, "Gợi ý"), mine = await p.locator(".seat.me.turn").count();
+    if (mine && await hint.isEnabled(quick).catch(() => false)) { await hint.click(quick).catch(() => {}); await p.locator(".actions .go:enabled").click(quick).catch(() => {}); }
+    else if (mine && await pass.isEnabled(quick).catch(() => false)) await pass.click(quick).catch(() => {});
+    await p.waitForTimeout(120);
+  }
+}
 const tests: Record<string, () => Promise<void>> = {
   async tutorial() {
     const p = await open("tutorial", PHONE);
@@ -154,8 +166,8 @@ const tests: Record<string, () => Promise<void>> = {
     await shot(a, "22-game-desktop"); await shot(b, "23-game-phone");
     await b.context().setOffline(true);
     // Chromium không ngắt WebSocket đang mở khi giả lập mất mạng, nên ngắt từ phía server.
-    const uid = [...lobby.rooms.values()][0]!.seats.find((s) => s.name.startsWith("Minh"))!.id;
-    lobby.conns.get(uid)!.close(1011, "test");
+    const uid = [...lobbies.cotyphu.rooms.values()][0]!.seats.find((s) => s.name.startsWith("Minh"))!.id;
+    lobbies.cotyphu.conns.get(uid)!.close(1011, "test");
     await b.getByText("Mất kết nối. Đang nối lại").waitFor();
     await a.getByText("Mất kết nối").first().waitFor();
     await shot(b, "24-offline");
@@ -173,17 +185,17 @@ const tests: Record<string, () => Promise<void>> = {
   async inApp() {
     const root = new URL("../../", import.meta.url);
     let member = true;
-    const page_ = (await readFile(new URL("index.html", root), "utf8")).match(/<button id="monopolyBtn".*?<\/button>/)![0];
+    const page_ = (await readFile(new URL("index.html", root), "utf8")).match(/<button id="(monopoly|tienlen)Btn".*?<\/button>/g)!.join("");
     const host = createServer(async (req, res) => {
       const path = req.url!.split("?")[0]!;
-      if (path === "/js/cotyphu.js" || path === "/css/base.css") return res.setHeader("content-type", path.endsWith("css") ? "text/css" : "text/javascript").end(await readFile(new URL(`.${path}`, root)));
+      if (path === "/js/game-frame.js" || path === "/css/base.css") return res.setHeader("content-type", path.endsWith("css") ? "text/css" : "text/javascript").end(await readFile(new URL(`.${path}`, root)));
       if (path !== "/") return res.writeHead(404).end();
       res.setHeader("content-type", "text/html; charset=utf-8").end(`<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/css/base.css"><p>Trang chủ app</p>${page_}
-        <script>window.__SRANK_CONFIG = { CO_TY_PHU_URL: "${base}" };
+        <script>window.__SRANK_CONFIG = { GAMES_URL: "${base}" };
         const hear = []; window.token = ${member ? '"lan"' : "null"};
         window.__sb = { auth: { getSession: async () => ({ data: { session: token && { access_token: token } } }) } };
         window.SRank = { openLogin() { document.title = "login"; }, Auth: { onChange: (f) => hear.push(f) } };
-        window.signIn = (t) => { token = t; hear.forEach((f) => f({ id: t })); };</script><script src="/js/cotyphu.js"></script>`);
+        window.signIn = (t) => { token = t; hear.forEach((f) => f({ id: t })); };</script><script src="/js/game-frame.js"></script>`);
     });
     await new Promise<void>((r) => host.listen(HOST_PORT, r));
     try {
@@ -220,6 +232,20 @@ const tests: Record<string, () => Promise<void>> = {
       await a.locator(".ctp").waitFor({ state: "detached" });
       await a.locator("#monopolyBtn").click();
       await g.locator(".board").waitFor();
+
+      // Tiến Lên dùng chung khung và tài khoản; link mời mở đúng game.
+      const c = await open("app TL", { ...PHONE, deviceScaleFactor: 1 }, {}, `http://localhost:${HOST_PORT}/`), t = c.frameLocator(".ctp iframe");
+      await c.evaluate(() => (window as unknown as { signIn(t: string): void }).signIn("minh"));
+      await c.locator("#tienlenBtn").click();
+      await t.getByText("Minh Béo").first().waitFor();
+      await t.getByRole("button", { name: "Tạo phòng" }).click();
+      const tl = await t.locator(".lobby output").innerText();
+      member = true;
+      const d = await open("app TL mời", DESK, {}, `http://localhost:${HOST_PORT}/?tienlen=${tl}`);
+      assert.equal(new URL(d.url()).search, "");
+      await t.getByText("Lan Xinh").waitFor();
+      assert.equal(await t.locator(".seat .avatar img").count(), 2);
+      await c.waitForTimeout(400); await shot(c, "56-tienlen-app-room");
     } finally { host.closeAllConnections(); host.close(); }
   },
   async english() {
@@ -231,9 +257,80 @@ const tests: Record<string, () => Promise<void>> = {
     await btn(p, "Start").click(); await btn(p, "Roll dice").waitFor(); await noOverflow(p, "game 320"); await shot(p, "30-game-320-en");
     await btn(p, "Trade").click(); await p.locator("dialog").waitFor(); await p.waitForTimeout(350); await shot(p, "31-trade-320-en");
   },
+  async tienlenShop() {
+    const p = await open("shop", PHONE, {}, "/tienlen/");
+    await p.getByLabel("Mọi người gọi bạn là gì?").fill("Mèo Mun");
+    await btn(p, "Vào chơi").click();
+    await btn(p, /^Nhận/).click();
+    await p.getByText("6.000").first().waitFor();
+    await p.waitForTimeout(900); await shot(p, "50-tienlen-home"); await noOverflow(p, "sảnh Tiến Lên");
+    await btn(p, "Shop").click();
+    await btn(p, "Mua Cá chép, 3.000 xu").click();
+    await btn(p, "Mua, còn 3.000").click();
+    await p.locator(".goods li.worn", { hasText: "Cá chép" }).waitFor();
+    await p.waitForTimeout(3300); await shot(p, "51-tienlen-shop"); await noOverflow(p, "shop");
+    for (const [tab, n] of [["Mặt bàn", 5], ["Khung", 5], ["Ăn mừng", 4]] as const) { await btn(p, tab).click(); assert.equal(await p.locator(".goods li").count(), n); await shot(p, `51-shop-${n}-${tab.length}`); }
+    await btn(p, "Đại gia").click(); await p.getByText("Chưa ai đánh ván tính xu nào").waitFor();
+    await btn(p, "Luật").click(); await p.getByRole("heading", { name: "Luật chơi" }).waitFor(); await noOverflow(p, "luật"); await shot(p, "52-tienlen-rules");
+    await p.reload();
+    await btn(p, "Shop").click(); await p.locator(".goods li.worn", { hasText: "Cá chép" }).waitFor();
+  },
+  async tienlenBots() {
+    const p = await open("tập", { ...PHONE, viewport: { width: 360, height: 640 } }, {}, "/tienlen/");
+    await p.getByLabel("Mọi người gọi bạn là gì?").fill("Người Có Tên Khá Dài"); await btn(p, "Vào chơi").click();
+    await btn(p, "Tập với máy").click(); await btn(p, "Vừa").click();
+    await p.waitForTimeout(700); await shot(p, "53-tienlen-deal");
+    await p.locator(".hand button").first().waitFor(); await p.waitForTimeout(800);
+    // Kéo ngang để chọn nhiều lá, rồi chạm để bỏ một lá.
+    const box = (await p.locator(".hand").boundingBox())!, y = box.y + box.height * 0.6;
+    await p.mouse.move(box.x + 20, y); await p.mouse.down(); await p.mouse.move(box.x + 110, y, { steps: 12 }); await p.mouse.up();
+    const many = await p.locator('.hand [aria-pressed="true"]').count();
+    assert.ok(many >= 3, `kéo chọn được ${many} lá`);
+    await shot(p, "54-tienlen-hand"); await noOverflow(p, "bàn 360");
+    await p.mouse.click(box.x + 20, y);
+    assert.equal(await p.locator('.hand [aria-pressed="true"]').count(), many - 1);
+    await playCards(p, async () => (await p.locator(".result").count()) > 0);
+    await p.waitForTimeout(500); await shot(p, "55-tienlen-result");
+    await p.locator(".result").waitFor({ state: "detached" });
+    await p.locator(".hand button").first().waitFor();
+  },
+  async tienlenOnline() {
+    const a = await open("TL A", DESK, {}, "/tienlen/", 60);
+    await a.getByLabel("Mọi người gọi bạn là gì?").fill("Lan"); await btn(a, "Vào chơi").click();
+    await btn(a, "Tạo phòng").click();
+    const code = await a.locator(".lobby output").innerText();
+    const b = await open("TL B", PHONE, {}, `/tienlen/r/${code}`), c = await open("TL C", { ...PHONE, viewport: { width: 844, height: 390 } }, {}, "/tienlen/");
+    await b.getByLabel("Mọi người gọi bạn là gì?").fill("Minh <i>x</i>"); await btn(b, "Vào chơi").click();
+    await a.getByText("Minh <i>x</i>").waitFor();
+    await c.getByLabel("Mọi người gọi bạn là gì?").fill("Hoa"); await btn(c, "Vào chơi").click();
+    await btn(c, `Vào bàn ${code}`).click();
+    await a.getByText("Hoa").waitFor();
+    await a.waitForTimeout(400); await shot(a, "57-tienlen-room-desktop"); await shot(b, "58-tienlen-room-phone");
+    await btn(a, "Chia bài").click();
+    await Promise.all([a, b, c].map((p) => p.locator(".hand button").first().waitFor()));
+    await btn(b, "Nhắn cả bàn").click(); await btn(b, "Chặt nè!").click();
+    await a.locator(".bubble", { hasText: "Chặt nè!" }).waitFor();
+    let n = 0;
+    const over = (p: Page) => async () => (await p.locator(".result").count()) > 0;
+    await Promise.all([a, b, c].map((p) => playCards(p, async () => ++n > 24 || await over(p)())));
+    await shot(a, "59-tienlen-game-desktop"); await shot(b, "60-tienlen-game-phone"); await shot(c, "61-tienlen-game-wide");
+    await b.reload();
+    await b.locator(".seat.me").waitFor();
+    await Promise.all([a, b, c].map((p) => playCards(p, over(p))));
+    await a.waitForFunction(() => [...document.querySelectorAll(".result strong")].every((x) => x.textContent !== "…"));
+    const sums = await a.locator(".result strong").allInnerTexts();
+    assert.equal(sums.map((s) => Number(s.replace("−", "-").replace(/[.+]/g, ""))).reduce((x, y) => x + y, 0), 0, sums.join());
+    await shot(a, "62-tienlen-end-desktop");
+    c.on("dialog", (d) => void d.accept());
+    await a.locator(".result").waitFor({ state: "detached" });
+    await btn(c, "Rời bàn").first().click();
+    await btn(c, "Chơi ngay").waitFor();
+    await btn(c, "Đại gia").click();
+    await c.locator(".topten li").nth(2).waitFor(); await noOverflow(c, "đại gia");
+  },
 };
 const only = process.argv[2];
-const results = await Promise.allSettled(Object.entries(tests).filter(([k]) => !only || k === only).map(async ([k, f]) => {
+const results = await Promise.allSettled(Object.entries(tests).filter(([k]) => !only || only.split(",").includes(k)).map(async ([k, f]) => {
   const t = Date.now();
   try { await f(); console.log(`✔ ${k} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { console.log(`✖ ${k}: ${(e as Error).message.slice(0, 900)}`); throw e; }
 }));

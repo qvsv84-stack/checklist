@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { IncomingMessage } from "node:http";
 import { WebSocketServer } from "ws";
 import type { ClientMsg, User } from "@ctp/protocol";
-import type { Conn, Lobby } from "./lobby.ts";
+import type { AnyLobby, Conn } from "./lobby.ts";
 
 const MAX_CONNS_PER_IP = 30;
 type Options = {
@@ -10,8 +10,8 @@ type Options = {
   messagesPerSecond: number;
 };
 
-/** Cổng WebSocket /ws: xác thực, giới hạn tốc độ, phát hiện kết nối chết, rồi giao tin nhắn cho sảnh. */
-export function attachSocket(app: FastifyInstance, lobby: Lobby, o: Options): void {
+/** Cổng WebSocket: xác thực, giới hạn tốc độ, phát hiện kết nối chết, rồi giao tin nhắn cho sảnh của game ở địa chỉ đó. */
+export function attachSocket(app: FastifyInstance, lobbies: Record<string, AnyLobby>, o: Options): void {
   const wss = new WebSocketServer({
     noServer: true, maxPayload: 8192,
     // Mỗi trạng thái là JSON 2-4 KB lặp lại nhiều; nén để đỡ tốn băng thông của gói miễn phí và mạng di động.
@@ -22,12 +22,14 @@ export function attachSocket(app: FastifyInstance, lobby: Lobby, o: Options): vo
     const refuse = (line: string) => { socket.end(`HTTP/1.1 ${line}\r\nConnection: close\r\n\r\n`); };
     socket.on("error", () => socket.destroy());
     void (async () => {
-      if (req.url?.split("?")[0] !== "/ws") return refuse("404 Not Found");
+      const lobby = lobbies[req.url?.split("?")[0] ?? ""];
+      if (!lobby) return refuse("404 Not Found");
       if (!o.sameOrigin(req)) return refuse("403 Forbidden");
       const ip = o.clientIp(req);
       if ((perIp.get(ip) ?? 0) >= MAX_CONNS_PER_IP) return refuse("429 Too Many Requests");
       const user = await o.userOf(req);
       if (!user) return refuse("401 Unauthorized");
+      const enter = await lobby.admit(user);
       wss.handleUpgrade(req, socket, head, (ws) => {
         perIp.set(ip, (perIp.get(ip) ?? 0) + 1);
         const conn: Conn = {
@@ -61,13 +63,13 @@ export function attachSocket(app: FastifyInstance, lobby: Lobby, o: Options): vo
             conn.send({ t: "error", code: "server_error" });
           }
         });
-        lobby.connect(user, conn);
+        enter(conn);
       });
     })().catch((err: unknown) => { app.log.error({ err }, "upgrade failed"); refuse("500 Internal Server Error"); });
   });
   // preClose: phải ngắt WebSocket trước, nếu không server.close() sẽ chờ mãi.
   app.addHook("preClose", async () => {
-    await lobby.shutdown();
+    await Promise.all(Object.values(lobbies).map((l) => l.shutdown()));
     const t = setTimeout(() => { for (const c of wss.clients) c.terminate(); }, 500);
     await Promise.all([...wss.clients].map((c) => new Promise((r) => c.once("close", r))));
     clearTimeout(t);

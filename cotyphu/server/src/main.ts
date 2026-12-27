@@ -11,7 +11,7 @@ if (production && !env.DATABASE_URL) throw new Error("Thiếu DATABASE_URL");
 const store = env.DATABASE_URL ? await PgStore.open(env.DATABASE_URL) : new MemoryStore();
 
 const list = (s?: string): string[] => (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-const { app, lobby } = await buildApp({
+const { app, lobbies } = await buildApp({
   store, production, log: true,
   secret: env.JWT_SECRET ?? randomBytes(32).toString("hex"),
   ipHeader: env.CLIENT_IP_HEADER?.toLowerCase(),
@@ -19,7 +19,7 @@ const { app, lobby } = await buildApp({
   hostApp: env.APP_SUPABASE_URL && env.APP_SUPABASE_KEY ? daoMeo(env.APP_SUPABASE_URL, env.APP_SUPABASE_KEY, list(env.APP_ORIGINS)) : undefined,
   metricsToken: env.METRICS_TOKEN,
 });
-const restored = await lobby.restore();
+const restored = (await Promise.all(Object.values(lobbies).map((l) => l.restore()))).reduce((a, b) => a + b, 0);
 await app.listen({ port: Number(env.PORT ?? 8080), host: env.HOST ?? (production ? "0.0.0.0" : "127.0.0.1") });
 app.log.info({ restored, database: !!env.DATABASE_URL }, "ready");
 

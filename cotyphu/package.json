@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "workspaces": [
+    "common",
     "engine",
+    "tienlen",
     "protocol",
     "server",
     "web"
@@ -17,7 +19,7 @@
     "build": "npm run build -w web",
     "start": "node server/src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"engine/test/*.test.ts\" \"server/test/*.test.ts\"",
+    "test": "node --test \"engine/test/*.test.ts\" \"tienlen/test/*.test.ts\" \"server/test/*.test.ts\"",
     "e2e": "node e2e/run.ts"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@ let ctx: AudioContext | null = null;
 let on = true;
 export const setSound = (v: boolean): void => { on = v; };
 
-function tone(freq: number, at: number, dur: number, type: OscillatorType = "triangle", vol = 0.12, slide = 0): void {
+export function tone(freq: number, at: number, dur: number, type: OscillatorType = "triangle", vol = 0.12, slide = 0): void {
   if (!ctx) return;
   const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = type;
@@ -15,7 +15,7 @@ function tone(freq: number, at: number, dur: number, type: OscillatorType = "tri
   o.connect(g).connect(ctx.destination);
   o.start(t); o.stop(t + dur + 0.02);
 }
-function knock(at: number, vol: number): void {
+export function knock(at: number, vol: number): void {
   if (!ctx) return;
   const len = ctx.sampleRate * 0.05, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 4;
@@ -40,12 +40,13 @@ const SOUNDS = {
   bust: () => [330, 294, 247, 196].forEach((f, i) => tone(f, i * 0.16, 0.3, "sawtooth", 0.05)),
   win: () => [523, 587, 659, 784, 880, 1047].forEach((f, i) => tone(f, i * 0.11, 0.4)),
 };
-export function play(name: keyof typeof SOUNDS): void {
+export const play = (name: keyof typeof SOUNDS): void => playSound(SOUNDS[name]);
+export function playSound(make: () => void): void {
   if (!on) return;
   try {
     ctx ??= new AudioContext();
     // Trình duyệt khóa âm thanh cho đến khi người dùng chạm vào trang.
     if (ctx.state === "suspended") void ctx.resume();
-    SOUNDS[name]();
+    make();
   } catch { /* máy không có âm thanh */ }
 }

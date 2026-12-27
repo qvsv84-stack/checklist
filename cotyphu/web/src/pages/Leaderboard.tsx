@@ -1,6 +1,6 @@
 import type { User } from "@ctp/protocol";
 import { useApp } from "../app.ts";
-import { useFetch } from "../net.ts";
+import { useFetch } from "../link.ts";
 import { usePrefs } from "../prefs.ts";
 import { Shell } from "../Shell.tsx";
 import { Btn, Face } from "../ui.tsx";

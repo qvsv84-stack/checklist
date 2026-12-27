@@ -3,21 +3,27 @@ import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 import type { MatchRecord, MatchSummary, User } from "@ctp/protocol";
 import type { Member } from "./member.ts";
+import { MemoryWallets, PgWallets, type Wallets } from "./tienlen/wallets.ts";
 
 export type Result = { userId: string; place: number; delta: number };
 /** Tăng khi luật đổi khiến ván cũ xem lại ra kết quả khác. Lưu kèm mỗi ván. */
 const ENGINE_VERSION = 1;
 
-export interface Store {
+export interface RoomStore {
+  /** `game` là tên game sở hữu phòng. */
+  saveRoom(game: string, code: string, data: unknown): Promise<void>;
+  deleteRoom(code: string): Promise<void>;
+  loadRooms(game: string): Promise<unknown[]>;
+}
+export interface Store extends RoomStore {
+  /** Xu, đồ và trang bị của Tiến Lên. */
+  readonly wallets: Wallets;
   createUser(name: string): Promise<User>;
   getUser(id: string): Promise<User | null>;
   rename(id: string, name: string): Promise<User | null>;
   /** Tạo hoặc cập nhật tài khoản của một thành viên app, nhận dạng bằng `appId`. */
   saveMember(m: Member): Promise<User>;
   leaderboard(limit: number): Promise<User[]>;
-  saveRoom(code: string, data: unknown): Promise<void>;
-  deleteRoom(code: string): Promise<void>;
-  loadRooms(): Promise<unknown[]>;
   finishMatch(id: string, ranked: boolean, record: MatchRecord, results: Result[]): Promise<void>;
   getMatch(id: string): Promise<MatchRecord | null>;
   history(userId: string, limit: number): Promise<MatchSummary[]>;
@@ -28,7 +34,8 @@ export interface Store {
 export class MemoryStore implements Store {
   users = new Map<string, User>();
   private members = new Map<string, string>();
-  rooms = new Map<string, string>();
+  readonly wallets = new MemoryWallets((id) => this.users.get(id));
+  rooms = new Map<string, { game: string; data: string }>();
   matches = new Map<string, { ranked: boolean; record: MatchRecord; results: Result[]; at: string }>();
   async createUser(name: string) {
     const u: User = { id: randomUUID(), name, avatar: null, mmr: 1000, games: 0, wins: 0 };
@@ -50,9 +57,9 @@ export class MemoryStore implements Store {
   async leaderboard(limit: number) {
     return [...this.users.values()].filter((u) => u.games > 0).sort((a, b) => b.mmr - a.mmr).slice(0, limit);
   }
-  async saveRoom(code: string, data: unknown) { this.rooms.set(code, JSON.stringify(data)); }
+  async saveRoom(game: string, code: string, data: unknown) { this.rooms.set(code, { game, data: JSON.stringify(data) }); }
   async deleteRoom(code: string) { this.rooms.delete(code); }
-  async loadRooms() { return [...this.rooms.values()].map((r) => JSON.parse(r) as unknown); }
+  async loadRooms(game: string) { return [...this.rooms.values()].filter((r) => r.game === game).map((r) => JSON.parse(r.data) as unknown); }
   async finishMatch(id: string, ranked: boolean, record: MatchRecord, results: Result[]) {
     if (this.matches.has(id)) return;
     this.matches.set(id, { ranked, record, results, at: new Date().toISOString() });
@@ -74,11 +81,13 @@ export class MemoryStore implements Store {
 const USER = "id, name, avatar, mmr, games, wins";
 
 export class PgStore implements Store {
+  readonly wallets: PgWallets;
   private pool: pg.Pool;
   private constructor(url: string) {
     this.pool = new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 15_000 });
     // Cơ sở dữ liệu miễn phí tự ngủ và cắt kết nối rảnh. Không nghe sự kiện này thì cả server sẽ sập.
     this.pool.on("error", (e) => console.error("db idle connection lost:", e.message));
+    this.wallets = new PgWallets(this.pool);
   }
 
   /** Nối tới cơ sở dữ liệu và cập nhật bảng. */
@@ -123,14 +132,14 @@ export class PgStore implements Store {
   async leaderboard(limit: number) {
     return (await this.pool.query<User>(`select ${USER} from users where games > 0 order by mmr desc, id limit $1`, [limit])).rows;
   }
-  async saveRoom(code: string, data: unknown) {
+  async saveRoom(game: string, code: string, data: unknown) {
     await this.pool.query(
-      "insert into rooms (code, data) values ($1, $2) on conflict (code) do update set data = excluded.data, updated_at = now()",
-      [code, JSON.stringify(data)]);
+      "insert into rooms (code, data, game) values ($1, $2, $3) on conflict (code) do update set data = excluded.data, updated_at = now()",
+      [code, JSON.stringify(data), game]);
   }
   async deleteRoom(code: string) { await this.pool.query("delete from rooms where code = $1", [code]); }
-  async loadRooms() {
-    return (await this.pool.query<{ data: unknown }>("select data from rooms where updated_at > now() - interval '1 day'")).rows.map((r) => r.data);
+  async loadRooms(game: string) {
+    return (await this.pool.query<{ data: unknown }>("select data from rooms where game = $1 and updated_at > now() - interval '1 day'", [game])).rows.map((r) => r.data);
   }
   async finishMatch(id: string, ranked: boolean, record: MatchRecord, results: Result[]) {
     const c = await this.pool.connect();

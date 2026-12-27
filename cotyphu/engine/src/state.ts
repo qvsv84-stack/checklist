@@ -1,8 +1,8 @@
 import {
   BOARD, MAX_LEVEL, OWNABLE, STATION_RENT, groupOf, houseCost, landRent, mortgageValue, price, redeemCost, tilesInGroup, type CardId,
 } from "./board.ts";
-import type { Rng } from "./rng.ts";
-import type { BotLevel, Rules } from "./rules.ts";
+import type { BotLevel, Rng } from "@ctp/common";
+import type { Rules } from "./rules.ts";
 
 export type Player = {
   id: string; name: string; bot: BotLevel | null;

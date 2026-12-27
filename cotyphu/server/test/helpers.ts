@@ -8,11 +8,11 @@ export const FAST = { show: 0.001, bot: 1, waitGrace: 60, doneTtl: 60_000, tick:
 export const RULES: Rules = { ...PRESETS.quick, turnSeconds: 120 };
 
 export async function start(over: Partial<Config> = {}, store: Store = new MemoryStore()) {
-  const { app, lobby } = await buildApp({ store, secret: "x".repeat(40), production: false, timing: FAST, guestLimit: 1000, messagesPerSecond: 10_000, ...over });
-  await lobby.restore();
+  const { app, lobbies } = await buildApp({ store, secret: "x".repeat(40), production: false, timing: FAST, guestLimit: 1000, messagesPerSecond: 10_000, ...over });
+  await Promise.all(Object.values(lobbies).map((l) => l.restore()));
   await app.listen({ port: 0, host: "127.0.0.1" });
   const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
-  return { app, lobby, store, base };
+  return { app, lobby: lobbies.cotyphu, lobbies, store, base };
 }
 export async function guest(base: string, name: string): Promise<string> {
   const r = await fetch(`${base}/api/guest`, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ name }) });
