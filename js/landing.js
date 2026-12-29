@@ -27,7 +27,7 @@
       <div class="island"><svg class="sand" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 62C40 20 120 4 200 4s160 16 200 58c-30 20-110 28-200 28S30 82 0 62z" fill="#d9b06a"/><path d="M12 54C54 18 126 4 200 4s146 14 188 50c-40 16-106 22-188 22S52 70 12 54z" fill="#f6dc9c"/></svg>
         ${PALM}<div data-slot="podium" class="landing-court"></div></div>
     </section>
-    <section class="home-sheet" aria-label="Chấm công hôm nay"><div data-slot="done"></div><div data-slot="court"></div></section>
+    <section class="home-sheet" aria-label="Chấm công hôm nay"><div data-slot="pet"></div><div data-slot="court"></div></section>
     <div data-slot="cta" class="cta-slot"></div>`;
   const slots = {};
   root.querySelectorAll("[data-slot]").forEach(el => { slots[el.dataset.slot] = { el, html: null }; });
@@ -55,10 +55,14 @@
   }
 
   /* ---------- Tờ lịch hôm nay: thứ Bảy xanh, Chủ nhật đỏ như lịch bloc ---------- */
-  const WEEKDAYS = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
-  function renderLeaf() {
-    const d = new Date(Date.now() + VN_OFFSET), dow = d.getUTCDay();
-    put("leaf", `<div class="leaf${dow === 0 ? " sun" : dow === 6 ? " sat" : ""}"><span>Tháng ${d.getUTCMonth() + 1}</span><b>${d.getUTCDate()}</b><span>${WEEKDAYS[dow]}</span></div>`);
+  function renderLeaf() { put("leaf", window.Leaf.smallHTML()); }
+
+  /* ---------- Mèo của bạn: chờ hiệu ứng chấm công xong mới thức dậy ---------- */
+  function renderPet() {
+    if (document.documentElement.classList.contains("ckfx-busy")) return;
+    const html = window.Pet ? window.Pet.html() : "";
+    const focused = slots.pet.el.contains(document.activeElement) && document.activeElement.getAttributeNames().find(a => a.startsWith("data-pet"));
+    if (put("pet", html) && focused) { const el = slots.pet.el.querySelector(`[${focused}]`); if (el) el.focus({ preventScroll: true }); }
   }
 
   /* ---------- Dòng chữ dưới tiêu đề: lời chạy hoặc đếm ngược ---------- */
@@ -79,6 +83,7 @@
     if (document.hidden || document.documentElement.classList.contains("page-open")) return;
     renderLine();
     renderLeaf();
+    renderPet();
     setSky();
   }, 1000);
 
@@ -99,6 +104,8 @@
     return `<h1 class="landing-title rainbow-birthday"><span class="rainbow-line">${hello}</span>${name ? `<span class="rainbow-line">${esc(UI.shownName(name))}</span>` : ""}</h1>`;
   }
 
+  const cheerBtn = (name, cls) => `<button type="button" class="${cls}" data-cheer aria-label="Cổ vũ ${esc(UI.shownName(name))}">${cls === "cheer-hit" ? "" : UI.icon("heart")}</button>`;
+
   function podiumHTML(list) {
     return window.AttendanceCourt.buildPodiumHTML(list.slice(0, 3).map(p => ({
       display_name: UI.shownName(p.name), name: p.name, time: p.time, avatar_url: S.getAvatarUrl(p.name)
@@ -112,26 +119,21 @@
     const rest = list.slice(3).map((p, i) => `
       <li class="courtier${p.name === mine ? " me" : ""}" data-name="${esc(p.name)}" style="--i:${i}">
         <span class="courtier-rank">${i + 4}</span>${UI.avatarHTML(p.name, "courtier-avatar")}
-        <span class="courtier-name">${esc(UI.shownName(p.name))}</span><time>${esc(p.time)}</time></li>`).join("");
+        <span class="courtier-name">${esc(UI.shownName(p.name))}</span><time>${esc(p.time)}</time>${p.name === mine ? "" : cheerBtn(p.name, "cheer-btn")}</li>`).join("");
     const here = new Set(list.map(p => p.name));
     const waiting = S.names.filter(n => !here.has(n));
     const waitingHTML = waiting.map((n, i) => `<li class="${n === mine ? "me" : ""}" style="--i:${Math.max(0, list.length - 3) + i}">${UI.avatarHTML(n)}<span>${esc(UI.shownName(n))}</span></li>`).join("");
     return `<div class="home-progress"><h2><b>${list.length}</b>/${total} người đã chấm công</h2>
         <button type="button" class="text-btn" data-go="checklist">Xem checklist${UI.icon("right")}</button>
         <div class="bar"><i style="width:${Math.round(list.length * 100 / total)}%"></i></div></div>
+      ${list.length ? '<p class="note">Chạm vào một bạn mèo để cổ vũ.</p>' : ""}
       ${rest ? `<h3>Quần thần</h3><ol class="courtiers">${rest}</ol>` : ""}
       ${list.length ? "" : '<p class="home-empty">Chưa ai lên bục. Người chấm công sớm nhất hôm nay sẽ làm Vua Mèo.</p>'}
       ${waiting.length ? `<h3>Còn ${waiting.length} người chưa chấm công</h3><ul class="waiting">${waitingHTML}</ul>` : ""}`;
   }
 
   /* ---------- Nút chính ---------- */
-  function ctaHTML(info, list) {
-    if (info.action === "shop") {
-      const rank = list.findIndex(p => p.name === me()) + 1;
-      const time = rank ? list[rank - 1].time : "";
-      return `<div class="done-card">${UI.icon("check")}<div><b>Bạn đã chấm công${time ? " lúc " + esc(time) : ""}</b>${rank ? `<span>Hạng ${rank} hôm nay</span>` : ""}</div>
-        <button type="button" class="landing-cta" data-cta="shop">${UI.icon("gift")}${esc(info.text)}</button></div>`;
-    }
+  function ctaHTML(info) {
     const note = info.action === "locked" ? `Checklist khoá từ ${esc(S.checklistLockTime)} mỗi ngày.`
       : info.action === "mismatch" ? "Nhờ quản trị viên kiểm tra lại tên hiển thị của tài khoản." : "";
     const ico = { login: "login", locked: "lock", mismatch: "user" }[info.action] || "paw";
@@ -150,14 +152,15 @@
     renderLine();
     /* id gradient trong SVG đổi sau mỗi lần dựng, nên so sánh bằng dữ liệu */
     const sig = JSON.stringify(list.slice(0, 3).map(p => [p.name, UI.shownName(p.name), p.time, S.getAvatarUrl(p.name)]));
-    if (sig !== lastPodium && window.AttendanceCourt) { slots.podium.el.innerHTML = podiumHTML(list); lastPodium = sig; }
+    if (sig !== lastPodium && window.AttendanceCourt) { slots.podium.el.innerHTML = podiumHTML(list); lastPodium = sig;
+      slots.podium.el.querySelectorAll("[data-name]").forEach(el => el.insertAdjacentHTML("beforeend", cheerBtn(el.dataset.name, "cheer-hit"))); }
     renderLeaf();
     put("court", courtHTML(list));
     if (S.names.length && !entered) { entered = true; setTimeout(() => root.classList.remove("enter"), 1500); }
     const info = window.__getCtaInfo ? window.__getCtaInfo() : { text: "Đang tải…", action: "loading", locked: true };
     const done = info.action === "shop";
-    put("done", done ? ctaHTML(info, list) : "");
-    put("cta", done ? "" : ctaHTML(info, list));
+    renderPet();
+    put("cta", done ? "" : ctaHTML(info));
     syncMusicBtn();
   }
 
@@ -220,7 +223,8 @@
   });
 
   /* ---------- Sự kiện ---------- */
-  window.LandingView = { render, maybe, resetHome };
+  window.LandingView = { render, renderPet, maybe, resetHome };
+  window.addEventListener("leafTorn", renderLeaf);
   Object.assign(S.callbacks, { renderLanding: render, maybeRenderLanding: maybe, resetHome });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { setSky(); renderLine(); resumeMusic(); } });
   ["bdTitleChanged", "bdLyricsChanged"].forEach(ev => window.addEventListener(ev, render));
