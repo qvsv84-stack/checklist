@@ -38,6 +38,7 @@
   async function tear(from) {
     if (busy) return;
     busy = true;
+    const mine = root;
     const top = root.querySelector(".tl-front"), under = root.querySelector(".tl-under");
     const start = from || { x: 0, y: 0, r: 0 };
     top.classList.add("torn");
@@ -50,7 +51,7 @@
         { transform: `translate(${start.x + side * 130}px,${window.innerHeight}px) rotate(${side * 46}deg)` }
       ], { duration: 620, easing: "cubic-bezier(.45,.05,.8,.6)" }).finished.catch(() => {}), new Promise(r => setTimeout(r, 900))]);
     }
-    if (!root) { busy = false; return; }
+    if (root !== mine) return; /* đã đóng, có thể đã mở lại: lượt xé này bỏ */
     jd++;
     paint(top.firstElementChild, jd); top.classList.remove("torn"); top.style.transform = "";
     paint(under.firstElementChild, jd + 1);

@@ -40,8 +40,9 @@
     if (html !== last) { last = html; box.innerHTML = html; }
   }
   function load(force) {
+    const asked = month;
     error = "";
-    return M.load(month, force).catch(e => { error = String((e && e.message) || e); }).then(render);
+    return M.load(asked, force).catch(e => { if (asked === month) error = String((e && e.message) || e); }).then(render);
   }
   function replay() { box.classList.add("enter"); clearTimeout(timer); timer = setTimeout(() => box.classList.remove("enter"), 1600); }
 

@@ -56,6 +56,11 @@
     }
   }
 
+  /* Một máy mở nhiều tab vẫn chỉ tính là một */
+  function deviceKey() {
+    const fresh = Math.random().toString(36).slice(2);
+    try { const k = localStorage.getItem("daomeo_device") || fresh; localStorage.setItem("daomeo_device", k); return k; } catch (_) { return fresh; }
+  }
   const chip = document.getElementById("onlineChip");
   function showOnline() {
     const n = live ? Object.keys(channel.presenceState()).length : 0;
@@ -65,7 +70,7 @@
   function connect() {
     if (!sb || !sb.channel) return;
     try {
-      channel = sb.channel("dao-meo-cheer", { config: { broadcast: { self: false }, presence: { key: Math.random().toString(36).slice(2) } } });
+      channel = sb.channel("dao-meo-cheer", { config: { broadcast: { self: false }, presence: { key: deviceKey() } } });
       channel.on("broadcast", { event: "cheer" }, m => receive(m && m.payload))
         .on("presence", { event: "sync" }, showOnline)
         .subscribe(status => {

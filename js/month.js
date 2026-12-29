@@ -3,6 +3,7 @@
    ========================================================= */
 (function () {
   "use strict";
+  let gen = 0; /* tăng khi có điểm mới, để kết quả tải dở từ trước không ghi đè */
   const TTL = 60000, cache = new Map(), inflight = new Map();
   const RANKS = [["B", 0], ["A", 100], ["S", 180], ["SS", 240], ["SSS", 340]];
   const vnDate = () => new Date(Date.now() + 7 * 3600e3);
@@ -15,6 +16,7 @@
     const c = cache.get(month);
     if (!force && c && Date.now() - c.at < TTL) return Promise.resolve(c.rows);
     if (inflight.has(month)) return inflight.get(month);
+    const born = gen;
     const job = (async () => {
       const r = await window.__srankApi("scoreLeaderboard", { month }, 15000);
       if (!r || !r.ok) throw new Error((r && r.error) || "Không tải được điểm tháng");
@@ -22,10 +24,11 @@
       const rows = raw.map(x => ({ name: String((x && x.name) || "").trim(), points: Number(x && x.points) || 0, rank: String((x && x.rank) || "").trim().toUpperCase() }))
         .filter(x => x.name).sort((a, b) => b.points - a.points);
       rows.forEach((x, i) => { x.rank = x.rank || rankOf(x.points); x.place = i && rows[i - 1].points === x.points ? rows[i - 1].place : i + 1; });
+      if (born !== gen) return load(month);
       cache.set(month, { at: Date.now(), rows });
       window.dispatchEvent(new CustomEvent("monthScore", { detail: { month } }));
       return rows;
-    })().finally(() => inflight.delete(month));
+    })().finally(() => { if (inflight.get(month) === job) inflight.delete(month); });
     inflight.set(month, job);
     return job;
   }
@@ -54,6 +57,6 @@
     return { run, best };
   }
 
-  window.addEventListener("checkinDone", () => { cache.clear(); load(now().m).catch(() => {}); });
+  window.addEventListener("checkinDone", () => { gen++; cache.clear(); inflight.clear(); load(now().m).catch(() => {}); });
   window.Month = { RANKS, now, load, peek, nextRank, streak };
 })();

@@ -100,13 +100,14 @@
       { name: "coat", label: "Màu lông", value: pet.coat, options: Object.keys(COATS).map(k => [k, COATS[k].name]) }
     ], validate: x => x.name ? "" : "Mèo cần có tên chứ" });
     if (!v) return;
-    try { localStorage.setItem("daomeo_pet_" + who, JSON.stringify(v)); } catch (_) {}
+    try { localStorage.setItem("daomeo_pet_" + who, JSON.stringify(v)); }
+    catch (_) { window.Toast.show("Máy này không cho lưu, mèo vẫn giữ tên và màu lông cũ", { type: "error", duration: 4000 }); }
     paint();
   });
 
-  const refresh = () => { if (me()) window.Month.load(window.Month.now().m).catch(() => {}); };
+  const refresh = force => { if (me()) window.Month.load(window.Month.now().m, force === true).catch(() => {}); };
   window.SRank.Auth.onChange(refresh);
-  window.addEventListener("sb:score:changed", refresh);
+  window.addEventListener("sb:score:changed", () => refresh(true));
   window.addEventListener("monthScore", paint);
   refresh();
   window.Pet = { html };
