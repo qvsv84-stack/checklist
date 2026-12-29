@@ -17,11 +17,14 @@
     <header class="page-head"><div class="wrap">
       <div class="page-title"><h1>Checklist</h1>
         <button type="button" class="round-btn" id="clv6Sync" aria-label="Đồng bộ">${UI.icon("sync")}</button></div>
-      <div class="cl-sum"><p id="clv6StatNum"></p><div><p id="clv6StatRest"></p><div class="punch" id="clv6Punch" aria-hidden="true"></div></div></div>
+      <div class="cl-today"><div class="cl-sum"><p id="clv6StatNum"></p><div><p id="clv6StatRest"></p><div class="punch" id="clv6Punch" aria-hidden="true"></div></div></div>
       <div class="cl-acts"><button type="button" class="chip-btn" id="clv6Save">${UI.icon("download")}Lưu ảnh</button>
-        <button type="button" class="chip-btn" id="clv6Share">${UI.icon("share")}Chia sẻ</button></div>
+        <button type="button" class="chip-btn" id="clv6Share">${UI.icon("share")}Chia sẻ</button></div></div>
+      <div id="clv6RaceHead" class="rc-head"></div>
+      <div class="tabs" role="tablist"><button type="button" role="tab" class="active" aria-selected="true" data-cl-tab="today">Hôm nay</button><button type="button" role="tab" aria-selected="false" data-cl-tab="race">Đua điểm tháng</button></div>
     </div></header>
-    <div class="wrap page-body" id="clv6List"></div>`;
+    <div class="wrap page-body" id="clv6List"></div>
+    <div class="wrap page-body" id="clv6Race"></div>`;
 
   /* ---------- Dữ liệu ---------- */
   function rows() {
@@ -188,6 +191,7 @@
     $("clv6List").classList.add("enter");
     render();
     refresh();
+    window.Race.show(window.Race.isOn());
   }
   function close() {
     page.classList.remove("show");
@@ -201,7 +205,7 @@
   $("clv6Sync").addEventListener("click", e => {
     const btn = e.currentTarget;
     btn.classList.add("spinning");
-    refresh().finally(() => setTimeout(() => btn.classList.remove("spinning"), 400));
+    Promise.all([refresh(), window.Race.isOn() && window.Race.refresh()]).finally(() => setTimeout(() => btn.classList.remove("spinning"), 400));
   });
   $("clv6Save").addEventListener("click", e => exportImage(e.currentTarget, false));
   $("clv6Share").addEventListener("click", e => exportImage(e.currentTarget, true));
