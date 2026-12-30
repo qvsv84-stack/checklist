@@ -120,6 +120,8 @@ declare
   v_now   timestamp := now() at time zone 'Asia/Ho_Chi_Minh';
   v_today date := v_now::date;
   v_owner auth.users%rowtype;
+  v_reset time;
+  v_renew boolean;
   v_job   record;
   v_data  jsonb;
   v_res   jsonb;
@@ -128,6 +130,12 @@ declare
   v_detail text;
 begin
   if not pg_try_advisory_xact_lock(hashtext('auto_checkin_run')) then return; end if;
+
+  -- Máy admin đang mở app sẽ xoá checklist trong khoảng 90 giây sau giờ làm mới.
+  -- Lịch đặt sát giờ đó (như 00:00) được xem lại mỗi phút trong 5 phút, ai bị xoá thì chấm lại.
+  v_res := to_jsonb(public.rpc_get_settings());
+  v_reset := coalesce(v_res -> 'data' ->> 'resetTime', v_res ->> 'resetTime', '00:00')::time;
+  v_renew := v_now >= v_today + v_reset and v_now < v_today + v_reset + interval '5 minutes';
 
   for v_job in
     select s.id, n.name
@@ -141,7 +149,8 @@ begin
       and date_trunc('minute', s.updated_at at time zone 'Asia/Ho_Chi_Minh') <= v_today + s.run_time
       and not exists (
         select 1 from public.auto_checkin_runs r
-        where r.schedule_id = s.id and r.run_date = v_today and r.name = n.name and r.status <> 'error')
+        where r.schedule_id = s.id and r.run_date = v_today and r.name = n.name and r.status <> 'error'
+          and not (v_renew and s.run_time >= v_reset))
     order by s.run_time, s.id, n.name
   loop
     if v_owner.id is null then
@@ -186,7 +195,9 @@ begin
     insert into public.auto_checkin_runs (schedule_id, run_date, name, status, detail)
     values (v_job.id, v_today, v_job.name, v_status, left(v_detail, 300))
     on conflict (schedule_id, run_date, name)
-    do update set status = excluded.status, detail = excluded.detail, ran_at = now();
+    do update set status = excluded.status, detail = excluded.detail, ran_at = now()
+    -- Xem lại mà vẫn còn dấu chấm thì giữ nguyên nhật ký
+    where not (auto_checkin_runs.status = 'done' and excluded.status = 'already');
   end loop;
 end $$;
 
