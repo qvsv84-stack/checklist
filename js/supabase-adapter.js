@@ -175,7 +175,7 @@
         case 'getSettings': {
           const { data, error } = await withTimeout(sb.rpc('rpc_get_settings'), t, action);
           if (error) throw error;
-          return { ok: true, data, ts: Date.now() };
+          return wrapRpc_(data);
         }
         case 'setSettings': {
           const { data, error } = await withTimeout(sb.rpc('rpc_set_settings', {

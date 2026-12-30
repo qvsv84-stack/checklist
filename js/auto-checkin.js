@@ -188,8 +188,10 @@
     if (!picked.size) return setStatus("Chọn ít nhất một người", true);
     if (!time) return setStatus("Chọn giờ chấm", true);
     /* Checklist làm mới sẽ xoá lượt chấm trước nó */
-    if (minutes(time) < minutes(reset) + 5) return setStatus(`Chọn giờ sau giờ làm mới checklist (${reset}) ít nhất 5 phút`, true);
-    if (!daily && ![...days].some(d => d >= today())) return setStatus("Chọn ít nhất một ngày từ hôm nay trở đi", true);
+    if (minutes(time) < minutes(reset)) return setStatus(`Chọn giờ từ giờ làm mới checklist (${reset}) trở đi`, true);
+    const now = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" });
+    if (!daily && ![...days].some(d => d > today() || (d === today() && time >= now)))
+      return setStatus(days.has(today()) ? `Hôm nay đã qua ${time}, chọn thêm ngày khác hoặc giờ muộn hơn` : "Chọn ít nhất một ngày từ hôm nay trở đi", true);
     $("autoSave").disabled = true;
     setStatus("Đang lưu…");
     try {
