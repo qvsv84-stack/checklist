@@ -30,10 +30,18 @@ create table if not exists public.auto_checkin_runs (
 );
 create index if not exists auto_checkin_runs_ran_at_idx on public.auto_checkin_runs (ran_at);
 
+-- Mỗi giờ làm mới chỉ xoá checklist đúng một lần trong ngày
+create table if not exists public.auto_checkin_resets (
+  run_date   date not null,
+  reset_time time not null,
+  primary key (run_date, reset_time)
+);
+
 -- Không có policy nào: chỉ đọc ghi được qua các hàm bên dưới
 alter table public.auto_checkin_schedules enable row level security;
 alter table public.auto_checkin_runs enable row level security;
-revoke all on public.auto_checkin_schedules, public.auto_checkin_runs from public, anon, authenticated;
+alter table public.auto_checkin_resets enable row level security;
+revoke all on public.auto_checkin_schedules, public.auto_checkin_runs, public.auto_checkin_resets from public, anon, authenticated;
 
 -- Chỉ tài khoản tienloi
 create or replace function public.auto_checkin_assert_owner() returns void
@@ -114,6 +122,38 @@ begin
 end $$;
 
 -- search_path có public vì các hàm có sẵn được gọi bên trong có thể ghi tên bảng không kèm schema
+create or replace function public.auto_checkin_reset_time() returns time
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+declare
+  v_res jsonb := to_jsonb(public.rpc_get_settings());
+begin
+  return coalesce(v_res -> 'data' ->> 'resetTime', v_res ->> 'resetTime', '00:00')::time;
+end $$;
+
+-- Làm mới checklist. Máy chủ và mọi máy admin đang mở app đều gọi hàm này,
+-- ai tới trước thì làm, các lần sau không xoá gì nữa. Quyền admin do rpc_reset_now kiểm tra.
+create or replace function public.rpc_reset_once(p_token text) returns jsonb
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare
+  v_now   timestamp := now() at time zone 'Asia/Ho_Chi_Minh';
+  v_today date := v_now::date;
+  v_reset time := public.auto_checkin_reset_time();
+  v_res   jsonb;
+begin
+  -- Máy có đồng hồ sai gọi tới ngoài giờ làm mới thì bỏ qua
+  if v_now < v_today + v_reset or v_now >= v_today + v_reset + interval '2 minutes' then
+    return jsonb_build_object('ok', true, 'data', jsonb_build_object('skipped', true));
+  end if;
+  insert into public.auto_checkin_resets (run_date, reset_time) values (v_today, v_reset) on conflict do nothing;
+  if not found then
+    return jsonb_build_object('ok', true, 'data', jsonb_build_object('skipped', true));
+  end if;
+  v_res := to_jsonb(public.rpc_reset_now(p_token => p_token));
+  -- Báo lỗi để dòng đánh dấu ở trên được huỷ theo
+  if v_res ->> 'ok' = 'false' then raise exception '%', coalesce(v_res ->> 'error', 'Không làm mới được'); end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
 create or replace function public.auto_checkin_run() returns void
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare
@@ -131,10 +171,24 @@ declare
 begin
   if not pg_try_advisory_xact_lock(hashtext('auto_checkin_run')) then return; end if;
 
-  -- Máy admin đang mở app sẽ xoá checklist trong khoảng 90 giây sau giờ làm mới.
-  -- Lịch đặt sát giờ đó (như 00:00) được xem lại mỗi phút trong 5 phút, ai bị xoá thì chấm lại.
-  v_res := to_jsonb(public.rpc_get_settings());
-  v_reset := coalesce(v_res -> 'data' ->> 'resetTime', v_res ->> 'resetTime', '00:00')::time;
+  if v_owner.id is null then
+    select * into v_owner from auth.users where lower(email) = 'tienloi@daomeo.local';
+    if v_owner.id is null then raise exception 'Không thấy tài khoản tienloi'; end if;
+    perform set_config('request.jwt.claim.sub', v_owner.id::text, true);
+    perform set_config('request.jwt.claims', jsonb_build_object(
+      'sub', v_owner.id, 'role', 'authenticated', 'email', v_owner.email,
+      'app_metadata', v_owner.raw_app_meta_data, 'user_metadata', v_owner.raw_user_meta_data)::text, true);
+  end if;
+
+  -- Làm mới trước, chấm sau, trong cùng một lượt: lịch 00:00 được ghi đúng 00:00
+  v_reset := public.auto_checkin_reset_time();
+  begin
+    perform public.rpc_reset_once('ROLE_ADMIN');
+  exception when others then
+    raise warning 'Tự làm mới checklist lỗi: %', sqlerrm;
+  end;
+
+  -- Dự phòng: nếu checklist vẫn bị xoá trong 5 phút đầu (tab app bản cũ) thì chấm lại
   v_renew := v_now >= v_today + v_reset and v_now < v_today + v_reset + interval '5 minutes';
 
   for v_job in
@@ -153,15 +207,6 @@ begin
           and not (v_renew and s.run_time >= v_reset))
     order by s.run_time, s.id, n.name
   loop
-    if v_owner.id is null then
-      select * into v_owner from auth.users where lower(email) = 'tienloi@daomeo.local';
-      if v_owner.id is null then raise exception 'Không thấy tài khoản tienloi'; end if;
-      perform set_config('request.jwt.claim.sub', v_owner.id::text, true);
-      perform set_config('request.jwt.claims', jsonb_build_object(
-        'sub', v_owner.id, 'role', 'authenticated', 'email', v_owner.email,
-        'app_metadata', v_owner.raw_app_meta_data, 'user_metadata', v_owner.raw_user_meta_data)::text, true);
-    end if;
-
     v_status := null; v_detail := null;
     begin
       v_data := to_jsonb(public.rpc_get_data());
@@ -203,17 +248,20 @@ end $$;
 
 -- Supabase tự cấp quyền gọi hàm mới cho anon và authenticated, nên phải thu lại
 revoke execute on function
-  public.auto_checkin_assert_owner(), public.auto_checkin_run(),
+  public.auto_checkin_assert_owner(), public.auto_checkin_run(), public.auto_checkin_reset_time(),
+  public.rpc_reset_once(text),
   public.rpc_auto_checkin_list(), public.rpc_auto_checkin_save(bigint, text[], text, date[]),
   public.rpc_auto_checkin_toggle(bigint, boolean), public.rpc_auto_checkin_delete(bigint)
 from public, anon, authenticated;
 grant execute on function
+  public.rpc_reset_once(text),
   public.rpc_auto_checkin_list(), public.rpc_auto_checkin_save(bigint, text[], text, date[]),
   public.rpc_auto_checkin_toggle(bigint, boolean), public.rpc_auto_checkin_delete(bigint)
 to authenticated;
 
 select cron.schedule('tu-cham-cong', '* * * * *', 'select public.auto_checkin_run()');
 select cron.schedule('tu-cham-cong-don-dep', '17 20 * * *', $$
+  delete from public.auto_checkin_resets where run_date < current_date - 7;
   delete from public.auto_checkin_runs where ran_at < now() - interval '90 days';
   delete from cron.job_run_details where end_time < now() - interval '2 days'
     and jobid in (select jobid from cron.job where jobname like 'tu-cham-cong%');
