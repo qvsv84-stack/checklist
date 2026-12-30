@@ -206,9 +206,13 @@
         }
         case 'resetNow':
         case 'reset': {
-          const { data, error } = await withTimeout(sb.rpc('rpc_reset_now', {
-            p_token: params.token || params.password || ''
-          }), t, action);
+          /* rpc_reset_once chỉ xoá một lần mỗi ngày, không đụng tới lượt chấm sau đó.
+             Máy chủ chưa cài supabase/tu-cham-cong.sql bản mới thì dùng hàm cũ */
+          const args = { p_token: params.token || params.password || '' };
+          let { data, error } = await withTimeout(sb.rpc('rpc_reset_once', args), t, action);
+          if (error && error.code === 'PGRST202') {
+            ({ data, error } = await withTimeout(sb.rpc('rpc_reset_now', args), t, action));
+          }
           if (error) throw error;
           return wrapRpc_(data);
         }
