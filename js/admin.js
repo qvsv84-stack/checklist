@@ -155,6 +155,7 @@
     else if (tabName === 'shop') S.callbacks.renderAdminShop?.();
     else if (tabName === 'requests') S.callbacks.renderAdminRequests?.();
     else if (tabName === 'data') S.callbacks.renderAdminData?.();
+    else if (tabName === 'auto') S.callbacks.renderAdminAuto?.();
   }
 
   /* =========================================================

@@ -62,7 +62,35 @@
 .sr-refund-chk { display: flex; align-items: center; gap: 10px; min-height: 48px; }
 .sr-refund-chk input { width: 20px; height: 20px; accent-color: var(--moss); }
 .sr-action-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 420px; }
+
+/* Tự chấm công */
+.auto-row.is-off { opacity: .6; }
+.auto-time { flex: none; min-width: 66px; font-size: 20px; font-weight: 800; color: var(--moss-deep); }
+.auto-run { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.auto-run.ok { color: var(--work); } .auto-run.bad { color: var(--bad); }
+.auto-log-title { margin-top: 28px; }
+.auto-pick-head { display: flex; align-items: center; justify-content: space-between; }
+.auto-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 320px; overflow-y: auto; }
+.field .auto-person { display: flex; align-items: center; gap: 8px; min-height: 52px; margin: 0; padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; }
+.field .auto-person:has(:checked) { border-color: var(--moss); background: var(--moss-soft); }
+.field .auto-person input { flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; accent-color: var(--moss); }
+.auto-person .avatar { width: 32px; height: 32px; }
+.auto-person span:last-child { min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.admin-filters.auto-mode button:not(.active) { background: #fff; }
+.auto-cal { margin-top: 12px; padding: 10px; border-radius: 12px; background: #fff; }
+.auto-cal[hidden] { display: none; }
+.auto-cal-head { display: flex; align-items: center; justify-content: space-between; }
+.auto-cal-head button:disabled { opacity: .35; }
+.auto-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; text-align: center; }
+.auto-cal-grid i { font-size: 12px; font-style: normal; font-weight: 700; color: var(--muted); }
+.auto-cal-grid button { min-height: 42px; border-radius: 10px; font-weight: 700; }
+.auto-cal-grid button:hover:not(:disabled) { background: var(--moss-soft); }
+.auto-cal-grid .is-today { box-shadow: inset 0 0 0 1.5px var(--moss); }
+.auto-cal-grid button[aria-pressed=true] { background: var(--seal); color: #fff; }
+.auto-cal-grid button:disabled { opacity: .35; }
 @media (max-width: 520px) {
+  .auto-row { flex-wrap: wrap; }
+  .auto-row .admin-row-acts { width: 100%; padding-left: 78px; }
   [data-admin-view=shop] .admin-row-item, [data-admin-view=data] .admin-row-item { flex-wrap: wrap; }
   [data-admin-view=shop] .admin-row-acts { width: 100%; padding-left: 60px; }
   [data-admin-view=data] .admin-row-info { flex-basis: 100%; }
